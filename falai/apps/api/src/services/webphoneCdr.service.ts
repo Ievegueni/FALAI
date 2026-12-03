@@ -17,6 +17,7 @@ import { prisma } from "@falai/db";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
 import { sipAuthUserFromEndpointId } from "@falai/providers";
 import { notifyMissedCall } from "./missedCallSms.service.js";
+import { wrapUpDeadline } from "./callTyping.service.js";
 import {
   computeCallCost,
   effectivePrice,
@@ -64,10 +65,13 @@ export async function recordWebphoneCall(
   const ext = await prisma.extension.findFirst({
     where: { sipAuthUser },
     select: {
+      id: true,
       number: true,
       tenant: {
         select: {
           id: true,
+          typingRequired: true,
+          typingMaxSecs: true,
           billingModeOverride: true,
       pricePerMinuteOverrideCents: true,
           plan: {
@@ -95,6 +99,13 @@ export async function recordWebphoneCall(
   // Chamada não atendida não se cobra, seja qual for o modo de cobrança.
   const costCents = status === "COMPLETED" ? computeCallCost(cdr.billsec, price) : 0;
 
+  const endedAt = new Date();
+  const startedAt = new Date(endedAt.getTime() - cdr.billsec * 1000);
+  const answered = status === "COMPLETED";
+  // Sem categorias activas não há nada a tipificar: não se cria a perna (e as
+  // não-tipificadas não aparecem nos relatórios de quem não usa tipificação).
+  const typeable =
+    answered && (await prisma.callCategory.count({ where: { tenantId: tenant.id, isActive: true, parentId: null } })) > 0;
   const call = await prisma.call.create({
     data: {
       tenantId: tenant.id,
@@ -107,8 +118,26 @@ export async function recordWebphoneCall(
       billedSecs: cdr.billsec,
       costCents,
       yeastarCallId: cdr.uniqueid,
-      startedAt: new Date(Date.now() - cdr.billsec * 1000),
-      endedAt: new Date(),
+      startedAt,
+      // billsec conta desde o atendimento: o início do registo é a hora em que atenderam.
+      answeredAt: answered ? startedAt : null,
+      endedAt,
+      // Saída atendida: a perna da extensão que marcou é onde fica a
+      // tipificação (com prazo, se o cliente a tornou obrigatória).
+      ...(typeable && {
+        legs: {
+          create: {
+            tenantId: tenant.id,
+            extensionId: ext.id,
+            extensionNumber: ext.number,
+            ringStartedAt: startedAt,
+            answeredAt: startedAt,
+            endedAt,
+            outcome: "ANSWERED",
+            wrapUpEndsAt: wrapUpDeadline(endedAt, tenant),
+          },
+        },
+      }),
     },
     select: { id: true },
   });

@@ -274,7 +274,8 @@ export const tenantSupervisionRoutes: FastifyPluginAsync = async (fastify) => {
         select: { id: true, queuedAt: true, answeredAt: true, endedAt: true, groupId: true },
       }),
       prisma.callLeg.findMany({
-        where: { tenantId, ringStartedAt: { gte: day } },
+        // Só entrada: as pernas das saídas marcadas no telefone não contam no ranking.
+        where: { tenantId, ringStartedAt: { gte: day }, call: { kind: "INBOUND" } },
         select: { callId: true, outcome: true, extensionId: true, answeredAt: true, endedAt: true },
       }),
       tenantTargets(tenantId),

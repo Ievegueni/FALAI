@@ -271,7 +271,8 @@ export const tenantCallsRoutes: FastifyPluginAsync = async (fastify) => {
           ? transcriptMetrics(transcript, (await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { qaForbiddenWords: true } })).qaForbiddenWords)
           : null;
       const extras = { transcript: call.transcript, metrics, formData: call.formData };
-      if (call.kind !== "INBOUND") return { call: { ...mapCall(call), ...extras } };
+      // Saídas marcadas no telefone (DIRECT) também podem ter perna: é lá que fica a tipificação.
+      if (call.kind !== "INBOUND" && call.kind !== "DIRECT") return { call: { ...mapCall(call), ...extras } };
       // Chamada de entrada: percurso (pernas), tipificação com a observação e
       // as notas feitas durante a chamada (melhorias 1–3).
       const [extra, legs, notes] = await Promise.all([

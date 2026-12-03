@@ -142,12 +142,12 @@ export const tenantCallTypingRoutes: FastifyPluginAsync = async (fastify) => {
       },
       orderBy: { ringStartedAt: "desc" },
       take: 50,
-      select: { id: true, ringStartedAt: true, endedAt: true, outcome: true, typedAt: true, wrapUpEndsAt: true, call: { select: { fromNumber: true } } },
+      select: { id: true, ringStartedAt: true, endedAt: true, outcome: true, typedAt: true, wrapUpEndsAt: true, call: { select: CALL_PARTY_SELECT } },
     });
     return {
       data: legs.map((l) => ({
         id: l.id,
-        from: l.call.fromNumber,
+        ...callParty(l.call),
         at: l.ringStartedAt,
         status: typingStatus(l, now),
         wrapUpEndsAt: l.wrapUpEndsAt,
@@ -163,7 +163,7 @@ export const tenantCallTypingRoutes: FastifyPluginAsync = async (fastify) => {
     const categories = visibleCategories(await loadCategories(tenantId), await legGroupIds(leg));
     return {
       id: leg.id,
-      from: leg.call.fromNumber,
+      ...callParty(leg.call),
       status: typingStatus(leg, new Date()),
       wrapUpEndsAt: leg.wrapUpEndsAt,
       categoryId: leg.categoryId,
@@ -224,9 +224,20 @@ function findLeg(tenantId: string, id: string) {
       typedAt: true,
       typedById: true,
       wrapUpEndsAt: true,
-      call: { select: { fromNumber: true } },
+      call: { select: CALL_PARTY_SELECT },
     },
   });
+}
+
+const CALL_PARTY_SELECT = { kind: true, fromNumber: true, toNumber: true } as const;
+
+/**
+ * O outro lado da chamada: quem ligou (entrada) ou o número marcado (saída
+ * pelo telefone — aí o fromNumber é a própria extensão).
+ */
+function callParty(call: { kind: string; fromNumber: string | null; toNumber: string }) {
+  const outbound = call.kind !== "INBOUND";
+  return { from: outbound ? call.toNumber : call.fromNumber, direction: outbound ? ("outbound" as const) : ("inbound" as const) };
 }
 
 /** Só aceita grupos do próprio tenant (ids de outro tenant são ignorados). */

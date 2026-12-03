@@ -68,6 +68,8 @@ export interface LegRow {
   category?: string | null;
   subcategory?: string | null;
   typedAt?: Date | null;
+  /** false = perna de uma chamada de saída (só conta na tipificação). Omitido = entrada. */
+  inbound?: boolean;
   wrapUpEndsAt?: Date | null;
 }
 
@@ -462,7 +464,7 @@ async function loadRows(tenantId: string, from: Date, to: Date): Promise<{ calls
         rejectNote: true,
         extension: { select: { displayName: true } },
         rejectReason: { select: { label: true } },
-        call: { select: { queuedAt: true } },
+        call: { select: { queuedAt: true, kind: true } },
         categoryId: true,
         subcategoryId: true,
         typedAt: true,
@@ -489,6 +491,7 @@ async function loadRows(tenantId: string, from: Date, to: Date): Promise<{ calls
       rejectReason: l.rejectReason?.label ?? null,
       rejectNote: l.rejectNote,
       callQueuedAt: l.call.queuedAt,
+      inbound: l.call.kind === "INBOUND",
       categoryId: l.categoryId,
       subcategoryId: l.subcategoryId,
       category: l.category?.name ?? null,
@@ -517,29 +520,41 @@ export async function buildAttendanceReport(
 ): Promise<AttendanceReport> {
   if (opts.limited) return byoReport(tenantId, f);
 
-  const [{ calls, legs }, targets, csatRows] = await Promise.all([loadRows(tenantId, f.from, f.to), tenantTargets(tenantId), loadCsat(tenantId, f.from, f.to)]);
+  const [{ calls, legs: allLegs }, targets, csatRows] = await Promise.all([loadRows(tenantId, f.from, f.to), tenantTargets(tenantId), loadCsat(tenantId, f.from, f.to)]);
+  // As pernas das chamadas de saída (marcadas no telefone) só existem para a
+  // tipificação: não entram nos números do atendimento (oferecidas, atendidas, TMA…).
+  const legs = allLegs.filter((l) => l.inbound !== false);
   const abandoned = abandonedIds(legs);
   const sla = slaRuleOf(targets);
   const tenant = { calls: callKpis(calls, abandoned, sla), agents: agentKpis(legs) };
 
   // Selecção: um grupo filtra chamadas e pernas desse grupo; um agente filtra
   // as pernas dele e as chamadas em que tocou.
+  // A selecção aplica-se às pernas de entrada e, à parte, a todas (tipificação).
   let selCalls = calls;
   let selLegs = legs;
-  if (f.scope) ({ calls: selCalls, legs: selLegs } = scopeRows(calls, legs, f.scope));
+  let typedLegs = allLegs;
+  if (f.scope) {
+    ({ calls: selCalls, legs: selLegs } = scopeRows(calls, legs, f.scope));
+    typedLegs = scopeRows([], allLegs, f.scope).legs;
+  }
   if (f.groupId) {
     selCalls = selCalls.filter((c) => c.groupId === f.groupId);
     selLegs = selLegs.filter((l) => l.groupId === f.groupId);
+    typedLegs = typedLegs.filter((l) => l.groupId === f.groupId);
   }
   if (f.extensionId) {
     selLegs = selLegs.filter((l) => l.extensionId === f.extensionId);
+    typedLegs = typedLegs.filter((l) => l.extensionId === f.extensionId);
     const ids = new Set(selLegs.map((l) => l.callId));
     selCalls = selCalls.filter((c) => ids.has(c.id));
   }
   // Tipificação: só as chamadas atendidas com esta categoria (ou subcategoria).
   if (f.categoryId) {
     // Um nível do meio apanha tudo o que está por baixo dele (typingIds = último nível + pais).
-    selLegs = selLegs.filter((l) => l.categoryId === f.categoryId || (l.typingIds ?? [l.subcategoryId]).includes(f.categoryId!));
+    const inCategory = (l: LegRow) => l.categoryId === f.categoryId || (l.typingIds ?? [l.subcategoryId]).includes(f.categoryId!);
+    selLegs = selLegs.filter(inCategory);
+    typedLegs = typedLegs.filter(inCategory);
     const ids = new Set(selLegs.map((l) => l.callId));
     selCalls = selCalls.filter((c) => ids.has(c.id));
   }
@@ -555,7 +570,7 @@ export async function buildAttendanceReport(
     tenant,
     selection: { calls: callKpis(selCalls, abandoned, sla), agents: agentKpis(selLegs) },
     reasons: reasonBreakdown(selLegs),
-    typing: typingBreakdown(selLegs),
+    typing: typingBreakdown(typedLegs),
     byDay: dailyRows(selCalls, selLegs, new Date(), abandoned, sla),
     byHour: hourlyRows(selCalls, abandoned, sla),
     byWeekdayHour: weekdayHourGrid(selCalls),

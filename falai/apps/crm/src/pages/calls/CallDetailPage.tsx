@@ -192,7 +192,7 @@ export function CallDetailPage() {
         </Card>
 
         {/* Tipificação (melhoria 2) — com a observação do agente */}
-        {inbound && answeredLeg && att && (
+        {answeredLeg && att && (
           <Card>
             <div className="mb-3 flex items-center justify-between gap-3">
               <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900">

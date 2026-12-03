@@ -622,7 +622,9 @@ export type TypingStatus = 'NONE' | 'TYPED' | 'PENDING' | 'NOT_TYPED';
 
 export interface LegTyping {
   id: string;
+  /** O outro lado: quem ligou (entrada) ou o número marcado (saída). */
   from: string | null;
+  direction: 'inbound' | 'outbound';
   status: TypingStatus;
   wrapUpEndsAt: string | null;
   categoryId: string | null;
@@ -641,7 +643,7 @@ export const callTypingApi = {
   updateSettings: (data: { typingRequired?: boolean; typingMaxSecs?: number }) =>
     patch<{ typingRequired: boolean; typingMaxSecs: number }>('/tenant/call-typing/settings', data),
   untyped: (extensionId: string) =>
-    get<{ data: { id: string; from: string | null; at: string; status: TypingStatus; wrapUpEndsAt: string | null }[] }>(
+    get<{ data: { id: string; from: string | null; direction: 'inbound' | 'outbound'; at: string; status: TypingStatus; wrapUpEndsAt: string | null }[] }>(
       `/tenant/call-legs/untyped?extensionId=${encodeURIComponent(extensionId)}`,
     ).then((r) => r.data),
   legTyping: (legId: string) => get<LegTyping>(`/tenant/call-legs/${encodeURIComponent(legId)}/typing`),

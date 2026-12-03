@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PhoneCall, PhoneOff, Mic, MicOff, Delete, Pause, Play, Headphones } from 'lucide-react';
-import { telephonyApi, rejectReasonsApi, supervisionApi, pauseReasonsApi } from '@/lib/api';
+import { telephonyApi, rejectReasonsApi, supervisionApi, pauseReasonsApi, callTypingApi } from '@/lib/api';
 import { useWebphone, type RegistrationState } from '@/contexts/WebphoneContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Header } from '@/components/layout/Header';
@@ -178,13 +178,54 @@ export function WebphonePage() {
     if (!incoming) setRejecting(false);
   }, [incoming]);
 
+  // Saída atendida (marcada aqui): hora do atendimento. A perna só existe
+  // depois de o Asterisk entregar o registo no fim da chamada.
+  const outboundAnsweredRef = useRef<number | null>(null);
+  const [awaitOutboundSince, setAwaitOutboundSince] = useState<number | null>(null);
+
   useEffect(() => {
     if (callState === 'in-call' && incomingLegId) answeredLegRef.current = incomingLegId;
+    if (callState === 'in-call' && !incomingLegId && outboundAnsweredRef.current === null) outboundAnsweredRef.current = Date.now();
     if (callState === 'ended' && answeredLegRef.current) {
       setTypingLegId(answeredLegRef.current);
       answeredLegRef.current = null;
     }
+    if (callState === 'ended' && outboundAnsweredRef.current !== null) {
+      setAwaitOutboundSince(outboundAnsweredRef.current);
+      outboundAnsweredRef.current = null;
+    }
+    if (callState === 'idle' || callState === 'incoming') outboundAnsweredRef.current = null;
   }, [callState, incomingLegId]);
+
+  // Fim de uma saída atendida: espera pela perna (alguns segundos) e abre a tipificação.
+  useEffect(() => {
+    if (awaitOutboundSince === null || !extensionId) return;
+    let cancelled = false;
+    let tries = 0;
+    const look = async () => {
+      if (cancelled) return;
+      tries++;
+      const legs = await callTypingApi.untyped(extensionId).catch(() => []);
+      if (cancelled) return;
+      // A perna começa na hora do atendimento; folga para a diferença de relógios.
+      const leg = legs.find((l) => l.direction === 'outbound' && new Date(l.at).getTime() >= awaitOutboundSince - 60_000);
+      if (leg) {
+        setTypingLegId(leg.id);
+        void qc.invalidateQueries({ queryKey: ['untyped-legs', extensionId] });
+        setAwaitOutboundSince(null);
+      } else if (tries < 8) {
+        timer = setTimeout(() => void look(), 1500);
+      } else {
+        // Sem categorias no cliente (ou o registo não chegou): não há nada a tipificar.
+        setAwaitOutboundSince(null);
+      }
+    };
+    let timer = setTimeout(() => void look(), 1000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [awaitOutboundSince, extensionId, qc]);
 
   function toggleMute() {
     if (muted) unmute();

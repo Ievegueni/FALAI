@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, PhoneIncoming, PhoneOutgoing } from 'lucide-react';
 import { callTypingApi, type TypingStatus } from '@/lib/api';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -138,6 +138,9 @@ export function UntypedList({ extensionId, onPick }: { extensionId: string | nul
           const left = l.status === 'PENDING' ? secsLeft(l.wrapUpEndsAt, now) : null;
           return (
             <div key={l.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+              {l.direction === 'outbound'
+                ? <PhoneOutgoing className="h-3.5 w-3.5 shrink-0 text-gray-400" />
+                : <PhoneIncoming className="h-3.5 w-3.5 shrink-0 text-gray-400" />}
               <span className="flex-1 text-gray-700">
                 {formatPhone(l.from)} <span className="text-gray-400">· {new Date(l.at).toLocaleString()}</span>
               </span>
