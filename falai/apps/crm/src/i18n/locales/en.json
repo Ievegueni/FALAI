@@ -1935,6 +1935,8 @@
     "ai": "AI",
     "aiAudit": "Audit with AI",
     "tabAi": "AI audit",
+    "tabAlerts": "Alerts",
+    "aiAddonOff": "AI auditing is an add-on. To turn it on, contact Comunica.",
     "aiIntro": "The AI transcribes the recording, fills in the form with reasons and leaves a draft. The auditor reviews and submits; the agent only sees it after that.",
     "aiForm": "Form used by the AI",
     "aiSample": "Answered calls audited automatically",

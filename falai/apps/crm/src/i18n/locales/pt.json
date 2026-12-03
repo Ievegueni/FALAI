@@ -1935,6 +1935,8 @@
     "ai": "IA",
     "aiAudit": "Auditar com IA",
     "tabAi": "Auditoria IA",
+    "tabAlerts": "Alertas",
+    "aiAddonOff": "A auditoria com IA é um add-on. Para a activar, fale com a Comunica.",
     "aiIntro": "A IA transcreve a gravação, preenche a grelha com justificação e deixa um rascunho. O auditor revê e submete; o agente só vê a avaliação depois disso.",
     "aiForm": "Grelha usada pela IA",
     "aiSample": "Chamadas atendidas auditadas automaticamente",

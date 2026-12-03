@@ -132,7 +132,7 @@ export function CallDetailPage() {
                 {t('quality.evaluate')}
               </Button>
             )}
-            {canEvaluate && !isLive && call.recordingUrl && (
+            {canEvaluate && tenant?.features?.qualityAi && !isLive && call.recordingUrl && (
               <Button size="sm" variant="outline" icon={<Sparkles className="h-3.5 w-3.5" />} loading={aiAudit.isPending} onClick={() => aiAudit.mutate()}>
                 {t('quality.aiAudit')}
               </Button>

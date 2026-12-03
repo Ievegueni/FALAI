@@ -53,6 +53,7 @@ const FEATURE_LABELS: { key: FeatureKey; label: string; hint?: string; needsAi?:
   { key: 'inbox', label: 'Caixa de entrada', hint: 'WhatsApp Business, chat no site, email e Telegram com IA e operadores' },
   { key: 'tickets', label: 'Tickets', hint: 'Casos com estados, níveis de suporte e ligação a chamadas e conversas' },
   { key: 'quality', label: 'Qualidade (QA)', hint: 'Formulários de avaliação, QA score, feedback e contestação dos agentes' },
+  { key: 'qualityAi', label: 'Auditoria com IA (add-on)', hint: 'A IA transcreve a gravação e preenche a grelha. Cobra o preço por minuto definido em Visão geral → Conta & faturação' },
   { key: 'knowledge', label: 'Base de conhecimento', hint: 'Artigos para os agentes consultarem; a IA dos canais de texto usa-os como contexto' },
   { key: 'teamChat', label: 'Chat da equipa', hint: 'Conversas directas e grupos entre agentes, supervisores e gestores' },
 ];
@@ -834,17 +835,20 @@ export function TenantDetailPage() {
           <div className="divide-y divide-gray-100">
             {FEATURE_LABELS.map((f) => {
               const blockedByPlan = isLocked(f.key);
+              // O add-on só funciona com a Qualidade ligada (a API força-o a off).
+              const needsQuality = f.key === 'qualityAi' && !featuresDraft.quality;
+              const blocked = blockedByPlan || needsQuality;
               return (
                 <div key={f.key} className="flex items-center justify-between py-3">
                   <div>
                     <p className="text-sm font-medium text-gray-900">{f.label}</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      {blockedByPlan ? lockedReason(f) : f.hint}
+                      {blockedByPlan ? lockedReason(f) : needsQuality ? 'Ligue primeiro a Qualidade (QA).' : f.hint}
                     </p>
                   </div>
                   <Toggle
-                    checked={blockedByPlan ? false : featuresDraft[f.key]}
-                    disabled={blockedByPlan}
+                    checked={blocked ? false : featuresDraft[f.key]}
+                    disabled={blocked}
                     onChange={(v) => setFeaturesDraft((prev) => (prev ? { ...prev, [f.key]: v } : prev))}
                   />
                 </div>

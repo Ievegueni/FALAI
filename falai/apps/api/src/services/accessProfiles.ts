@@ -43,6 +43,8 @@ export function sanitizePermissions(input: unknown): ProfilePermissions {
     out[key] = (ACCESS_LEVELS as readonly string[]).includes(v as string) ? (v as AccessLevel) : "none";
   }
   out.dashboard = obj.dashboard === "none" ? "none" : "read";
+  // A auditoria com IA não tem nível próprio no perfil: segue o da Qualidade.
+  out.qualityAi = out.quality;
   return out;
 }
 

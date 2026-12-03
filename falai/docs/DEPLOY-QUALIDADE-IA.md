@@ -144,7 +144,8 @@ Tudo em **Configurações → Provedores & Integrações**:
 
 Em **Tenants → [o cliente do teste]**:
 
-4. - funcionalidades **Qualidade (QA)** e **Webphone** ligadas;
+4. - funcionalidades **Qualidade (QA)**, **Auditoria com IA (add-on)** e **Webphone** ligadas
+     (a auditoria com IA é um add-on à parte: sem ela o cliente só tem avaliações manuais e alertas);
    - em **Gravação de chamadas**: gravação ligada (e o aviso, se o cliente o quiser);
    - **Auditoria IA de chamadas (Kz/min):** pôr `0` durante o teste; definir o preço
      real depois (custo de referência ≈ 0,01 USD por minuto de chamada).

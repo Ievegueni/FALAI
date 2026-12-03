@@ -287,6 +287,10 @@ Migração `20261116120000_auditor_qa_ai_contact_forms` (só aditiva), aplicada 
     silêncio, interrupções e palavras proibidas (`Tenant.qaForbiddenWords`). Relatório por
     critério e por semana. Alerta `QA_LOW_STREAK` quando há 3 avaliações seguidas abaixo de
     `Tenant.qaAlertThreshold`; fecha quando a última volta a passar.
+  - **Add-on (17/11):** a auditoria com IA é a feature `qualityAi`, desligada por omissão e só
+    válida com `quality`. Sem ela: `POST /tenant/qa/ai/calls/:id` dá 403, a auditoria automática
+    não corre e o PUT das definições só grava palavras proibidas e alerta. Nos perfis de acesso
+    segue o nível da Qualidade. Liga-se em backoffice → Funcionalidades.
   - **Deploy na VPS: seguir `docs/DEPLOY-QUALIDADE-IA.md`** (backup, migrações, gravações, backoffice, teste com trunk).
   - Modelos: a transcrição da auditoria usa o Deepgram **Nova-3** e o Claude passa a
     **Sonnet 5** (`AI_REPORT_MODEL`, que também serve a análise de relatórios), sem raciocínio
@@ -294,7 +298,7 @@ Migração `20261116120000_auditor_qa_ai_contact_forms` (só aditiva), aplicada 
   - Fora disto (ver resposta de 16/11): sugestões da IA em tempo real e modo bot (dependem do
     `externalMedia`), marcador progressivo/preditivo, sentimento, comentários com tempo.
 
-### 3.8 Segurança do login (17/11, `feat/tickets`, por commitar) — testado contra a API em dev
+### 3.8 Segurança do login (17/11, `feat/tickets`, commit c841d2a) — testado contra a API em dev
 
 Migração `20261117090000_login_security` (só aditiva: `tokenVersion` em `TenantUser` e
 `AdminUser`), aplicada **só em dev**. **Deploy: `docs/DEPLOY-SEGURANCA-LOGIN.md`.**

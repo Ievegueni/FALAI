@@ -14,6 +14,7 @@ import {
   type FormDefinition,
 } from "../../services/quality.service.js";
 import { runAiAudit } from "../../services/qaAi.service.js";
+import { tenantHasFeature } from "../../services/features.js";
 import { emitWebhookAsync } from "../../services/webhookEmitter.service.js";
 import { isOpsManager, userScope, type UserScope } from "../../services/userScope.js";
 
@@ -326,16 +327,17 @@ export const tenantQualityRoutes: FastifyPluginAsync = async (fastify) => {
     const { tenantId, role } = request.tenantUser!;
     if (!isQaAdmin(role)) return reply.status(403).send({ error: "Apenas administradores, gestores ou auditores" });
     const body = aiSettingsSchema.parse(request.body);
-    if (body.formId && !(await prisma.qaForm.count({ where: { id: body.formId, tenantId, isActive: true } }))) {
+    // Palavras proibidas e alerta não usam IA; a grelha e a amostra só com o add-on.
+    const aiOn = await tenantHasFeature(tenantId, "qualityAi");
+    if (aiOn && body.formId && !(await prisma.qaForm.count({ where: { id: body.formId, tenantId, isActive: true } }))) {
       return reply.status(400).send({ error: "Grelha inválida" });
     }
-    if (body.samplePct > 0 && !body.formId) return reply.status(400).send({ error: "Escolha a grelha antes de ligar a auditoria automática" });
+    if (aiOn && body.samplePct > 0 && !body.formId) return reply.status(400).send({ error: "Escolha a grelha antes de ligar a auditoria automática" });
     const before = await prisma.tenant.findUniqueOrThrow({ where: { id: tenantId }, select: { qaAiFormId: true, qaAiSamplePct: true } });
     await prisma.tenant.update({
       where: { id: tenantId },
       data: {
-        qaAiFormId: body.formId,
-        qaAiSamplePct: body.samplePct,
+        ...(aiOn && { qaAiFormId: body.formId, qaAiSamplePct: body.samplePct }),
         ...(body.forbiddenWords && { qaForbiddenWords: [...new Set(body.forbiddenWords.map((w) => w.toLowerCase()))] }),
         ...(body.alertThreshold !== undefined && { qaAlertThreshold: body.alertThreshold }),
       },
@@ -348,7 +350,7 @@ export const tenantQualityRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   // POST /tenant/qa/ai/calls/:callId — audita já esta chamada (cria o rascunho)
-  fastify.post<{ Params: { callId: string }; Body: { formId?: string } }>("/tenant/qa/ai/calls/:callId", { preHandler }, async (request, reply) => {
+  fastify.post<{ Params: { callId: string }; Body: { formId?: string } }>("/tenant/qa/ai/calls/:callId", { preHandler, config: { feature: "qualityAi" } }, async (request, reply) => {
     const user = request.tenantUser!;
     if (!canEvaluate(user.role)) return reply.status(403).send({ error: "Só supervisão ou auditoria avalia" });
     try {

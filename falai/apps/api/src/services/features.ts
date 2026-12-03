@@ -29,6 +29,7 @@ export const FEATURE_KEYS = [
   "inbox",
   "tickets",
   "quality",
+  "qualityAi",
   "knowledge",
   "teamChat",
 ] as const;
@@ -54,6 +55,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   inbox: "Caixa de entrada (WhatsApp, chat, email, Telegram)",
   tickets: "Tickets",
   quality: "Qualidade (QA)",
+  qualityAi: "Auditoria com IA (add-on)",
   knowledge: "Base de conhecimento",
   teamChat: "Chat interno da equipa",
 };
@@ -75,6 +77,7 @@ export const FEATURE_HINTS: Record<FeatureKey, string> = {
   inbox: "WhatsApp Business, chat no site, email e Telegram, com IA e operadores",
   tickets: "Casos com estados, níveis de suporte e ligação a chamadas e conversas",
   quality: "Formulários de avaliação, QA score, feedback e contestação dos agentes",
+  qualityAi: "A IA transcreve a gravação e preenche a grelha; cobra o preço por minuto definido no cliente. Precisa da Qualidade ligada",
   knowledge: "Artigos para os agentes consultarem; a IA dos canais de texto usa-os como contexto",
   teamChat: "Conversas directas e grupos entre agentes, supervisores e gestores",
 };
@@ -98,6 +101,7 @@ export const DEFAULT_FEATURES: Features = {
   inbox: false,
   tickets: false,
   quality: false,
+  qualityAi: false,
   knowledge: false,
   teamChat: false,
 };
@@ -132,6 +136,8 @@ export function computeFeatures(input: {
     result.campaigns = false;
   }
   if (input.smsEnabled === false) result.sms = false;
+  // Add-on da Qualidade: sem o módulo base não há auditoria com IA.
+  if (!result.quality) result.qualityAi = false;
 
   // 3b. API_BYOM: o cliente tem o CRM dele e fala connosco só por API. Nenhum
   // override liga a nossa UI — só fica a área de developers (chaves e IPs).

@@ -86,6 +86,7 @@ export type FeatureKey =
   | 'inbox'
   | 'tickets'
   | 'quality'
+  | 'qualityAi'
   | 'knowledge'
   | 'teamChat';
 

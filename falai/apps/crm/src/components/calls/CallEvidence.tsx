@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ClipboardList, Play } from 'lucide-react';
-import { callsApi } from '@/lib/api';
+import { callsApi, contactFormsApi } from '@/lib/api';
 import { Card } from '@/components/ui/Card';
 import { clsx, formatDuration } from '@/lib/utils';
 
@@ -17,6 +17,8 @@ type Divergence = { field: string; formValue: string; said: string; quote: strin
 export function CallEvidence({ callId, divergences }: { callId: string; divergences?: Divergence[] | undefined }) {
   const { t } = useTranslation();
   const { data: call } = useQuery({ queryKey: ['calls', callId], queryFn: () => callsApi.get(callId) });
+  // Nomes dos campos da ficha (a chamada só guarda as chaves)
+  const { data: forms } = useQuery({ queryKey: ['contact-forms', 'all'], queryFn: () => contactFormsApi.list(true), enabled: !!call?.formData, retry: false });
   const audio = useRef<HTMLAudioElement>(null);
   const [now, setNow] = useState(0);
 
@@ -90,7 +92,7 @@ export function CallEvidence({ callId, divergences }: { callId: string; divergen
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             {Object.entries(call.formData.values).filter(([, v]) => v !== null).map(([k, v]) => (
               <div key={k} className="contents">
-                <dt className="text-gray-500">{k}</dt>
+                <dt className="text-gray-500">{forms?.find((f) => f.id === call.formData!.formId)?.fields.find((x) => x.key === k)?.label ?? k}</dt>
                 <dd className="text-gray-900">{typeof v === 'boolean' ? t(v ? 'common.yes' : 'common.no') : String(v)}</dd>
               </div>
             ))}

@@ -60,7 +60,8 @@ export const adminTenantAccessProfilesRoutes: FastifyPluginAsync = async (fastif
           key: "dashboard", label: "Dashboard", hint: "Saldo, custos e totais de chamadas da conta",
           levels: ["none", "read"],
         },
-        ...FEATURE_KEYS.map((key) => ({ key, label: FEATURE_LABELS[key], hint: FEATURE_HINTS[key] })),
+        // qualityAi segue o nível da Qualidade (ver sanitizePermissions)
+        ...FEATURE_KEYS.filter((key) => key !== "qualityAi").map((key) => ({ key, label: FEATURE_LABELS[key], hint: FEATURE_HINTS[key] })),
       ],
     };
   });

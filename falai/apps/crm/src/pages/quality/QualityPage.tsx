@@ -145,6 +145,7 @@ function Summary() {
 
 function Sample() {
   const { t } = useTranslation();
+  const aiOn = useAuth().tenant?.features?.qualityAi === true;
   const navigate = useNavigate();
   const { error } = useToast();
   const aiAudit = useMutation({
@@ -172,9 +173,11 @@ function Sample() {
                 <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-sm">
                   <Link to={`/calls/${c.id}`} className="text-gray-700 hover:text-blue-600">{formatPhone(c.fromNumber)} · {formatDate(c.at)} · {formatDuration(c.durationSecs)}</Link>
                   <div className="flex gap-2">
+                    {aiOn && (
                     <Button size="sm" variant="outline" icon={<Sparkles className="h-3.5 w-3.5" />} loading={aiAudit.isPending && aiAudit.variables === c.id} disabled={aiAudit.isPending} onClick={() => aiAudit.mutate(c.id)}>
                       {t('quality.aiAudit')}
                     </Button>
+                    )}
                     <Link to={`/quality/new?callId=${c.id}`}><Button size="sm">{t('quality.evaluate')}</Button></Link>
                   </div>
                 </li>
@@ -277,6 +280,8 @@ function Forms() {
 /** Auditoria com IA: grelha usada e % das chamadas atendidas que a IA audita sozinha. */
 function AiSettings() {
   const { t } = useTranslation();
+  // Sem o add-on ficam só as palavras proibidas e o alerta (não usam IA).
+  const aiOn = useAuth().tenant?.features?.qualityAi === true;
   const qc = useQueryClient();
   const { success, error } = useToast();
   const { data: forms } = useQuery({ queryKey: ['qa', 'forms'], queryFn: () => qaApi.forms() });
@@ -292,6 +297,8 @@ function AiSettings() {
   if (isLoading || !v || !data) return <PageSpinner />;
   return (
     <Card className="max-w-xl space-y-4">
+      {aiOn ? (
+        <>
       <p className="text-sm text-gray-600">{t('quality.aiIntro')}</p>
       <div>
         <label className="mb-1 block text-xs font-medium text-gray-500">{t('quality.aiForm')}</label>
@@ -308,6 +315,10 @@ function AiSettings() {
         </div>
         <p className="mt-1 text-xs text-gray-400">{t('quality.aiSampleHint')}</p>
       </div>
+        </>
+      ) : (
+        <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{t('quality.aiAddonOff')}</p>
+      )}
       <div>
         <label className="mb-1 block text-xs font-medium text-gray-500">{t('quality.forbiddenWords')}</label>
         <textarea rows={2} value={v.forbiddenWords} onChange={(e) => setDraft({ ...v, forbiddenWords: e.target.value })} placeholder={t('quality.forbiddenWordsPlaceholder')} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
@@ -317,9 +328,11 @@ function AiSettings() {
         <input type="number" min={0} max={100} value={v.alertThreshold} onChange={(e) => setDraft({ ...v, alertThreshold: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
         <p className="mt-1 text-xs text-gray-400">{t('quality.alertThresholdHint')}</p>
       </div>
-      <p className="text-xs text-gray-500">
-        {data.pricePerMinCents > 0 ? t('quality.aiPrice', { price: (data.pricePerMinCents / 100).toFixed(2) }) : t('quality.aiFree')}
-      </p>
+      {aiOn && (
+        <p className="text-xs text-gray-500">
+          {data.pricePerMinCents > 0 ? t('quality.aiPrice', { price: (data.pricePerMinCents / 100).toFixed(2) }) : t('quality.aiFree')}
+        </p>
+      )}
       <div className="flex justify-end">
         <Button loading={save.isPending} disabled={!draft} onClick={() => save.mutate()}>{t('common.save')}</Button>
       </div>
@@ -329,7 +342,7 @@ function AiSettings() {
 
 export function QualityPage() {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, tenant } = useAuth();
   const ops = isQaAdmin(user?.role);
   const evaluator = canEvaluate(user?.role);
   const [tab, setTab] = useState(evaluator ? 'review' : 'evaluations');
@@ -345,7 +358,7 @@ export function QualityPage() {
             { key: 'evaluations', label: t('quality.tabEvaluations') },
             { key: 'summary', label: t('quality.tabSummary') },
             ...(evaluator ? [{ key: 'sample', label: t('quality.tabSample') }] : []),
-            ...(ops ? [{ key: 'forms', label: t('quality.tabForms') }, { key: 'ai', label: t('quality.tabAi') }] : []),
+            ...(ops ? [{ key: 'forms', label: t('quality.tabForms') }, { key: 'ai', label: t(tenant?.features?.qualityAi ? 'quality.tabAi' : 'quality.tabAlerts') }] : []),
           ]}
         />
         {tab === 'review' && evaluator && <Evaluations key="review" fixedStatus="AI_DRAFT" />}

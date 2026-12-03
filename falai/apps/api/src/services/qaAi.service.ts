@@ -20,6 +20,7 @@ import { ClaudeAdapter, DeepgramAdapter } from "@falai/providers";
 import { reserveBalance } from "./billing.service.js";
 import { recordingContentType, recordingFilePath } from "./callRecording.service.js";
 import { ANSWERS, QaError, agentOf, applyAutoCriteria, cleanAnswers, scoreEvaluation, validAnswer, type Answer, type FormDefinition } from "./quality.service.js";
+import { tenantHasFeature } from "./features.js";
 
 export const PROMPT_VERSION = "qa-audit/v2"; // v2: escala 1–5 e divergências com a ficha
 
@@ -270,6 +271,8 @@ export async function maybeAutoAudit(fastify: FastifyInstance, callId: string, l
   });
   const pct = call?.tenant.qaAiSamplePct ?? 0;
   if (!call?.tenant.qaAiFormId || pct <= 0 || Math.random() * 100 >= pct) return;
+  // Add-on desligado no backoffice: a configuração fica guardada mas não corre.
+  if (!(await tenantHasFeature(call.tenantId, "qualityAi"))) return;
   chain = chain.then(() =>
     runAiAudit(fastify, call.tenantId, callId).then(
       (ev) => log.info({ callId, evaluationId: ev.id }, "qa_ai.drafted"),

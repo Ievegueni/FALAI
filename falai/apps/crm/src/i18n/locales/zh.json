@@ -1858,6 +1858,8 @@
     "ai": "AI",
     "aiAudit": "AI 质检",
     "tabAi": "AI 质检",
+    "tabAlerts": "提醒",
+    "aiAddonOff": "AI 审核是附加功能。如需启用，请联系 Comunica。",
     "aiIntro": "AI 转写录音，按评分表填写并附理由，生成草稿。审核员复核后提交；坐席仅在提交后可见。",
     "aiForm": "AI 使用的评分表",
     "aiSample": "自动质检的已接通话比例",
