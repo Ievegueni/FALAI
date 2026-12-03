@@ -215,19 +215,21 @@ function GroupModal({ open, onClose, editing, extensions }: {
   const { success, error } = useToast();
   const [name, setName] = useState('');
   const [members, setMembers] = useState<string[]>([]);
+  const [ticketEmail, setTicketEmail] = useState('');
   const [lastId, setLastId] = useState<string | null>(null);
 
   if (open && editing && editing.id !== lastId) {
     setLastId(editing.id);
     setName(editing.name);
     setMembers(editing.members.map((m) => m.id));
+    setTicketEmail(editing.ticketEmail ?? '');
   }
-  if (open && !editing && lastId !== null) { setLastId(null); setName(''); setMembers([]); }
+  if (open && !editing && lastId !== null) { setLastId(null); setName(''); setMembers([]); setTicketEmail(''); }
 
   const toggle = (id: string) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
 
   const save = useMutation({
-    mutationFn: () => editing ? telephonyApi.updateGroup(editing.id, { name, memberIds: members }) : telephonyApi.createGroup({ name, memberIds: members }),
+    mutationFn: () => editing ? telephonyApi.updateGroup(editing.id, { name, memberIds: members, ticketEmail }) : telephonyApi.createGroup({ name, memberIds: members, ticketEmail }),
     onSuccess: () => { success(t('common.saved')); void qc.invalidateQueries({ queryKey: ['telephony', 'groups'] }); onClose(); },
     onError: (e: Error) => error(e.message),
   });
@@ -237,6 +239,7 @@ function GroupModal({ open, onClose, editing, extensions }: {
       footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button loading={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button></>}>
       <div className="space-y-4">
         <Input label={t('telephony.groupName')} value={name} onChange={(e) => setName(e.target.value)} placeholder="VENDAS" required autoFocus />
+        <Input label={t('telephony.groupTicketEmail')} hint={t('telephony.groupTicketEmailHint')} value={ticketEmail} onChange={(e) => setTicketEmail(e.target.value)} placeholder="suporte@empresa.ao, gestor@empresa.ao" />
         <div>
           <p className="text-sm font-medium text-gray-700 mb-2">{t('telephony.members')}</p>
           <div className="max-h-56 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-50">

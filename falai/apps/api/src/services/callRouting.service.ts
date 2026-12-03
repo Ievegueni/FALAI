@@ -26,21 +26,21 @@ export async function resolveOutboundFromExtensions(tenantId: string): Promise<s
 export async function resolveInbound(
   tenantId: string,
   did: string,
-): Promise<{ destType: string; destValue: string } | null> {
+): Promise<{ name?: string; destType: string; destValue: string } | null> {
   // Correspondência exacta primeiro; depois padrão (prefixo) por ordem de criação.
   const exact = await prisma.inboundRoute.findFirst({
     where: { tenantId, didPattern: did },
-    select: { destType: true, destValue: true },
+    select: { name: true, destType: true, destValue: true },
   });
   if (exact) return exact;
 
   const routes = await prisma.inboundRoute.findMany({
     where: { tenantId },
     orderBy: { createdAt: "asc" },
-    select: { didPattern: true, destType: true, destValue: true },
+    select: { name: true, didPattern: true, destType: true, destValue: true },
   });
   const match = routes.find((r) => did.startsWith(r.didPattern));
-  return match ? { destType: match.destType, destValue: match.destValue } : null;
+  return match ? { name: match.name, destType: match.destType, destValue: match.destValue } : null;
 }
 
 /**
@@ -73,21 +73,21 @@ export function isFullDid(did: string): boolean {
  */
 export async function resolveInboundGlobal(
   did: string,
-): Promise<{ tenantId: string; destType: string; destValue: string } | null> {
+): Promise<{ tenantId: string; name?: string; destType: string; destValue: string } | null> {
   const wanted = normalizeDid(did);
   if (!wanted) return null;
 
   const routes = await prisma.inboundRoute.findMany({
     where: { trunk: { tenantId: null } },
     orderBy: { createdAt: "asc" },
-    select: { tenantId: true, didPattern: true, destType: true, destValue: true },
+    select: { tenantId: true, name: true, didPattern: true, destType: true, destValue: true },
   });
   const matches = routes.filter((r) => normalizeDid(r.didPattern) === wanted);
   if (matches.length === 0) return null;
   if (new Set(matches.map((m) => m.tenantId)).size > 1) return null;
 
   const m = matches[0]!;
-  return { tenantId: m.tenantId, destType: m.destType, destValue: m.destValue };
+  return { tenantId: m.tenantId, name: m.name, destType: m.destType, destValue: m.destValue };
 }
 
 /**
@@ -137,7 +137,7 @@ export async function sharedTrunkDidProblem(
 export async function resolveInboundForTenant(
   tenantId: string,
   did: string,
-): Promise<{ tenantId: string; destType: string; destValue: string } | null> {
+): Promise<{ tenantId: string; name?: string; destType: string; destValue: string } | null> {
   const route = await resolveInbound(tenantId, did);
   if (route) return { tenantId, ...route };
 

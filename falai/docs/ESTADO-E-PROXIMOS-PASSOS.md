@@ -317,6 +317,19 @@ Migração `20261117090000_login_security` (só aditiva: `tokenVersion` em `Tena
 - **Não feito:** token em cookie httpOnly (mudava API, CRM, backoffice, SSE e webphone);
   a CSP cobre o risco principal. Fluxo de admin testado só por typecheck, é igual ao do CRM.
 
+### 3.9 Webphone do agente (03/12, `feat/v1-campaign-lifecycle-webhooks`, por commitar) — por testar no browser
+
+Pedido do cliente (6 pontos):
+1. **Câmara**: `ua.call()` sem `mediaConstraints` pedia vídeo → agora só áudio (`WebphoneContext.tsx`).
+2. **Encontrar o número**: o painel do cliente abre também em chamadas sem perna (callback, PBX próprio) pelo número da sessão.
+3. **Script de fala**: campo `script` na ficha (`ContactForm.script`, migração `20261203130000`). Texto com `{{chave}}`:
+   preenchido → texto; vazio → caixa inline; `{{nome}}`, `{{agente}}`, `{{linha}}` só leitura. Grava pelo endpoint da ficha.
+4. **Webphone minimizado**: botão «Minimizar» → cartão no canto inferior direito; painel/script em largura total.
+5. **Linha da chamada**: o router manda `X-Falai-Line` (nome da rota de entrada · DID); faixa azul grande no webphone.
+6. **Ticket → email**: `ExtensionGroup.ticketEmail` (migração `20261203120000`), editável em Telefonia → Grupos. Ticket
+   aberto na chamada herda o grupo da chamada. Envio por fila (`ticketEmail.service.ts`) pelo **SMTP da plataforma**:
+   `SMTP_HOST/PORT/USER/PASS/FROM` no `.env` — **por configurar na VPS**, sem isso só fica um aviso no log.
+
 ## 4. O QUE FALTA FAZER
 
 ### 4.0 API_BYOM — validar contra base de dados (fazer primeiro, é rápido)

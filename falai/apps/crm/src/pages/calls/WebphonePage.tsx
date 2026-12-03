@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { PhoneCall, PhoneOff, Mic, MicOff, Delete, Pause, Play, Headphones } from 'lucide-react';
+import { PhoneCall, PhoneOff, Mic, MicOff, Delete, Pause, Play, Headphones, Minimize2, Maximize2 } from 'lucide-react';
 import { telephonyApi, rejectReasonsApi, supervisionApi, pauseReasonsApi, callTypingApi } from '@/lib/api';
 import { useWebphone, type RegistrationState } from '@/contexts/WebphoneContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -119,6 +119,7 @@ export function WebphonePage() {
     remoteIdentity,
     incomingLegId,
     incomingQueueWaitSecs,
+    incomingLine,
     error,
     selectExtension,
     call,
@@ -135,6 +136,9 @@ export function WebphonePage() {
   const [target, setTarget] = useState('');
   const [muted, setMuted] = useState(false);
   const [rejecting, setRejecting] = useState(false);
+  // Minimizado: o telefone vai para um cartão no canto e o resto do ecrã fica
+  // para o cliente, o script e a ficha. A coluna só se esconde (não desmonta).
+  const [minimized, setMinimized] = useState(false);
   const qc = useQueryClient();
   const { error: toastError } = useToast();
   // Pausa (melhoria 4): em pausa a extensão não recebe chamadas de entrada.
@@ -227,6 +231,19 @@ export function WebphonePage() {
     };
   }, [awaitOutboundSince, extensionId, qc]);
 
+  // Bem à vista: o agente pode estar em várias linhas e tem de saber qual atende.
+  const lineBanner = (compact: boolean) =>
+    incomingLine && (incoming || callState === 'in-call') && (
+      <div className={clsx('flex items-center gap-3 bg-indigo-600 text-white', compact ? 'px-3 py-2' : 'rounded-lg px-4 py-3 shadow')}>
+        {!compact && <PhoneCall className="h-5 w-5 shrink-0" />}
+        <div className="min-w-0">
+          <p className={clsx('uppercase tracking-wide text-indigo-100', compact ? 'text-[10px]' : 'text-xs')}>{t('webphone.line')}</p>
+          <p className={clsx('truncate font-bold', compact ? 'text-sm' : 'text-xl')}>{incomingLine}</p>
+        </div>
+      </div>
+    );
+  const panelNumber = target.trim() || remoteIdentity;
+
   function toggleMute() {
     if (muted) unmute();
     else mute();
@@ -240,9 +257,14 @@ export function WebphonePage() {
       <Header title={t('webphone.title')} />
 
       <div className="p-6 flex flex-col gap-6 lg:flex-row lg:items-start">
-      <div className="w-full max-w-md space-y-6">
+      <div className={clsx('w-full max-w-md space-y-6', minimized && 'hidden')}>
         <Card>
-          <h2 className="text-sm font-semibold text-gray-900 mb-4">{t('webphone.selectExtension')}</h2>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-gray-900">{t('webphone.selectExtension')}</h2>
+            <Button size="sm" variant="ghost" icon={<Minimize2 className="h-3.5 w-3.5" />} onClick={() => setMinimized(true)}>
+              {t('webphone.minimize')}
+            </Button>
+          </div>
           {visibleExtensions.length === 0 ? (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
               {t(canPickAny ? 'webphone.noLine' : 'webphone.noOwnExtension')}
@@ -304,6 +326,8 @@ export function WebphonePage() {
             {supervising ? t('webphone.supervising') : t(`webphone.supervised.${supervisedMode}`)}
           </div>
         )}
+
+        {lineBanner(false)}
 
         <Card>
           {incoming ? (
@@ -385,10 +409,40 @@ export function WebphonePage() {
       </div>
       {/* Painel do cliente (melhoria 3): no toque e durante a chamada; ao
           recusar, não atender ou desligar, a sessão acaba e o painel fecha. */}
-      {incomingLegId && (incoming || callState === 'in-call') && <CallerPanel key={incomingLegId} legId={incomingLegId} />}
-      {/* Chamada de saída: o mesmo painel, pelo número marcado (ficha incluída). */}
-      {!incomingLegId && inCall && target.trim() && <CallerPanel key={`out-${target}`} number={target.trim()} />}
+      {incomingLegId && (incoming || callState === 'in-call') && <CallerPanel key={incomingLegId} legId={incomingLegId} wide={minimized} />}
+      {/* Sem perna (saída, callback, ou entrada de um PBX próprio): o mesmo painel
+          pelo número — o marcado ou, se a chamada veio de fora do teclado, o da sessão. */}
+      {!incomingLegId && (inCall || incoming) && panelNumber && <CallerPanel key={`num-${panelNumber}`} number={panelNumber} wide={minimized} />}
       </div>
+      {minimized && (
+        <div className="fixed bottom-4 right-4 z-40 w-72 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+          {lineBanner(true)}
+          <div className="flex items-center gap-2 px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-gray-900">{incoming || inCall ? remoteIdentity : t(REGISTRATION_LABEL[registration])}</p>
+              {(incoming || inCall) && <p className="text-xs text-gray-500">{t(incoming ? 'webphone.incomingCall' : `webphone.callState.${callState}`)}</p>}
+            </div>
+            <Button size="sm" variant="ghost" icon={<Maximize2 className="h-3.5 w-3.5" />} onClick={() => setMinimized(false)} aria-label={t('webphone.expand')} />
+          </div>
+          {(incoming || inCall) && (
+            <div className="flex gap-2 px-3 pb-3">
+              {incoming ? (
+                <>
+                  <Button size="sm" variant="danger" className="flex-1" icon={<PhoneOff className="h-3.5 w-3.5" />} onClick={() => setRejecting(true)}>{t('webphone.reject')}</Button>
+                  <Button size="sm" className="flex-1" icon={<PhoneCall className="h-3.5 w-3.5" />} onClick={answer}>{t('webphone.answer')}</Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="outline" className="flex-1" icon={muted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />} onClick={toggleMute}>
+                    {muted ? t('webphone.unmute') : t('webphone.mute')}
+                  </Button>
+                  <Button size="sm" variant="danger" className="flex-1" icon={<PhoneOff className="h-3.5 w-3.5" />} onClick={hangup}>{t('webphone.hangup')}</Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className="px-6 pb-6">
         <UntypedList extensionId={extensionId} onPick={setTypingLegId} />
       </div>

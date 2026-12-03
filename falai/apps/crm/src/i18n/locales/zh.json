@@ -1317,7 +1317,10 @@
       "BARGE": "主管已加入通话（客户能听到）。"
     },
     "pauseWithReason": "暂停…",
-    "fromQueue": "来自排队 · 已等待 {{wait}}"
+    "fromQueue": "来自排队 · 已等待 {{wait}}",
+    "line": "线路",
+    "minimize": "最小化",
+    "expand": "展开"
   },
   "telephony": {
     "title": "电话",
@@ -1351,6 +1354,8 @@
     "newGroup": "新建组",
     "editGroup": "编辑组",
     "groupName": "组名称",
+    "groupTicketEmail": "新工单邮件",
+    "groupTicketEmailHint": "该组的每个新工单（例如通话中创建的）都会发送到这里。多个地址用逗号分隔；留空则不发送。",
     "members": "成员",
     "memberCount": "{{count}} 个分机",
     "groupDeleted": "组已删除",
@@ -2059,6 +2064,10 @@
     "showIf": "仅在以下情况显示",
     "always": "始终",
     "showIfHint": "要用新字段作为条件，请先保存资料表。",
+    "script": "通话脚本（可选）",
+    "scriptHint": "编写文本，并在需要数据的位置放入以下键之一：客户已有的数据直接显示，缺少的会变成输入框供坐席填写。",
+    "showFields": "显示所有字段",
+    "hideFields": "隐藏字段",
     "allContacts": "全部联系人",
     "incompleteIn": "未完成：{{name}}"
   }

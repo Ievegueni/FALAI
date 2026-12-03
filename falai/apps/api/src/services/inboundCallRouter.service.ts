@@ -70,6 +70,13 @@ type InboundEvent = Extract<CallEvent, { type: "INBOUND_CALL_STARTED" }>;
 interface Dest { destType: string; destValue: string }
 
 /**
+ * Linha por onde a chamada entrou (nome da rota de entrada + número marcado).
+ * Vai no INVITE (X-Falai-Line) para o agente que está em várias linhas saber
+ * qual está a atender. Fica preso ao evento para sobreviver ao IVR e à fila.
+ */
+const lineOf = new WeakMap<InboundEvent, string>();
+
+/**
  * Chamadas de entrada que chegaram mesmo a tocar numa extensão.
  *
  * Serve o SMS de chamada não atendida: quem desliga ainda dentro do menu do IVR
@@ -280,6 +287,7 @@ async function handleInboundCall(
     await asterisk.noRouteFallback(event.providerCallId);
     return;
   }
+  lineOf.set(event, [route.name, event.did].filter(Boolean).join(" · "));
   await routeTo(event, route.tenantId, route, asterisk, log);
 }
 
@@ -380,11 +388,14 @@ async function ringTargets(ctx: RingCtx, targets: RingTarget[], asterisk: Asteri
   const originated = await Promise.all(
     targets.flatMap((t) => {
       const legId = legIds.get(t.extensionId);
+      const line = lineOf.get(event);
       const ext: ExtLeg = { extensionId: t.extensionId, legId, pending: new Set(), outcomes: [], done: false };
       extLegs.set(t.extensionId, ext);
       const variables: Record<string, string> = {
         ...(legId && { "PJSIP_HEADER(add,X-Falai-Leg-Id)": legId }),
         ...(waitedSecs >= 5 && { "PJSIP_HEADER(add,X-Falai-Queue-Wait)": String(waitedSecs) }),
+        // Codificado: o nome da linha pode ter acentos e o header SIP é ASCII.
+        ...(line && { "PJSIP_HEADER(add,X-Falai-Line)": encodeURIComponent(line) }),
         // Atendimento automático: o webphone lê o X-Falai-Auto-Answer; os
         // telefones físicos (Yealink, Grandstream...) o Call-Info answer-after=0.
         ...(t.autoAnswer && {

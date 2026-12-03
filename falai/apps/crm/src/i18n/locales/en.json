@@ -1319,7 +1319,10 @@
       "BARGE": "A supervisor joined the call (the customer hears them)."
     },
     "pauseWithReason": "Pause…",
-    "fromQueue": "From queue · waited {{wait}}"
+    "fromQueue": "From queue · waited {{wait}}",
+    "line": "Line",
+    "minimize": "Minimize",
+    "expand": "Expand"
   },
   "telephony": {
     "title": "Telephony",
@@ -1353,6 +1356,8 @@
     "newGroup": "New group",
     "editGroup": "Edit group",
     "groupName": "Group name",
+    "groupTicketEmail": "New ticket email",
+    "groupTicketEmailHint": "Every new ticket in this group (e.g. opened during a call) is emailed here. Separate several with commas; empty = no email.",
     "members": "Members",
     "memberCount": "{{count}} extensions",
     "groupDeleted": "Group deleted",
@@ -2140,6 +2145,10 @@
     "showIf": "Show only when",
     "always": "always",
     "showIfHint": "To use a new field as a condition, save the form first.",
+    "script": "Call script (optional)",
+    "scriptHint": "Write the text and put one of these keys where you want the data: what the customer already has shows filled in, what is missing becomes a box for the agent to type.",
+    "showFields": "Show all fields",
+    "hideFields": "Hide fields",
     "allContacts": "All contacts",
     "incompleteIn": "Incomplete in: {{name}}"
   }

@@ -51,6 +51,12 @@ const envSchema = z.object({
   FUTURIX_SMS_BASE_URL: z.string().optional(),
   FUTURIX_SMS_STUB_MODE: z.coerce.boolean().optional(),
   FUTURIX_SMS_WEBHOOK_SECRET: z.string().optional(),
+  // SMTP da plataforma: avisos por email dos tickets novos (ExtensionGroup.ticketEmail).
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_FROM: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

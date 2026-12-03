@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronRight, ClipboardList, Plus, Trash2 } from 'lucide-react';
@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { useToast } from '@/contexts/ToastContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useWebphone } from '@/contexts/WebphoneContext';
 import { clsx } from '@/lib/utils';
 
 /**
@@ -23,6 +25,59 @@ const filled = (v: unknown) => v !== undefined && v !== null && v !== '';
 /** Espelha isVisible da API: sem condição, ou o campo-pai tem o valor pedido. */
 const visible = (f: ContactField, values: Record<string, unknown>) => !f.showIf || values[f.showIf.key] === f.showIf.equals;
 
+/** Marcadores do script que não são campos da ficha: só leitura. */
+const BUILTINS = ['nome', 'agente', 'linha'] as const;
+const TOKEN = /\{\{\s*([\w.-]+)\s*\}\}/g;
+
+/**
+ * Script de fala do gestor com os dados do cliente no meio do texto. O que já
+ * estava gravado quando a ficha abriu aparece como texto; o que faltava aparece
+ * como caixa — e continua caixa enquanto o agente escreve (não salta para texto).
+ */
+function ScriptView({ script, fields, values, prefilled, builtins, set }: {
+  script: string;
+  fields: ContactField[];
+  values: Record<string, unknown>;
+  prefilled: Set<string>;
+  builtins: Record<string, string>;
+  set: (k: string, v: unknown) => void;
+}) {
+  const { t } = useTranslation();
+  const byKey = new Map(fields.map((f) => [f.key!, f]));
+  const parts: ReactNode[] = [];
+  let last = 0;
+  for (const m of script.matchAll(TOKEN)) {
+    parts.push(script.slice(last, m.index));
+    last = m.index + m[0].length;
+    const k = m[1]!;
+    const f = byKey.get(k);
+    const show = (v: string) => <strong key={m.index} className="rounded bg-emerald-100 px-1 text-emerald-900">{v}</strong>;
+    if (k in builtins) { parts.push(show(builtins[k] || '—')); continue; }
+    if (!f) { parts.push(<span key={m.index} className="text-red-500">{m[0]}</span>); continue; }
+    const v = values[k];
+    if (prefilled.has(k)) { parts.push(show(typeof v === 'boolean' ? t(v ? 'common.yes' : 'common.no') : String(v))); continue; }
+    const cls = 'mx-0.5 inline-block rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
+    if (f.type === 'select' || f.type === 'province' || f.type === 'yesno') {
+      const opts = f.type === 'yesno' ? [['true', t('common.yes')], ['false', t('common.no')]] : (f.type === 'province' ? PROVINCES : f.options ?? []).map((o) => [o, o]);
+      parts.push(
+        <select key={m.index} className={cls} aria-label={f.label} value={v === null || v === undefined ? '' : String(v)}
+          onChange={(e) => set(k, f.type === 'yesno' ? (e.target.value === '' ? null : e.target.value === 'true') : e.target.value)}>
+          <option value="">{f.label}</option>
+          {opts.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+        </select>,
+      );
+    } else {
+      parts.push(
+        <input key={m.index} className={clsx(cls, 'w-40')} aria-label={f.label} placeholder={f.label}
+          type={f.type === 'date' || f.type === 'email' ? f.type : 'text'} inputMode={f.type === 'number' ? 'decimal' : undefined}
+          value={String(v ?? '')} onChange={(e) => set(k, f.type === 'nif' || f.type === 'bi' ? e.target.value.toUpperCase() : e.target.value)} />,
+      );
+    }
+  }
+  parts.push(script.slice(last));
+  return <div className="whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3 text-sm leading-8 text-gray-800">{parts}</div>;
+}
+
 /**
  * Ficha no painel da chamada: a do grupo da chamada (ou a primeira), já aberta.
  *
@@ -32,8 +87,10 @@ const visible = (f: ContactField, values: Record<string, unknown>) => !f.showIf 
  * telefone) e a ficha só abria depois disso, o que ninguém fazia a meio da
  * chamada (pedido da AFERREIRA, 2026-11-26).
  */
-export function ContactFormFill({ contactId, attributes, legId, groupId, newPhone, onSaved }: {
+export function ContactFormFill({ contactId, contactName, attributes, legId, groupId, newPhone, onSaved }: {
   contactId: string | null;
+  /** Para o {{nome}} do script. */
+  contactName?: string | null;
   attributes: Record<string, unknown> | null;
   legId?: string | null;
   groupId?: string | null;
@@ -54,10 +111,16 @@ export function ContactFormFill({ contactId, attributes, legId, groupId, newPhon
   // Contacto criado numa tentativa anterior cuja ficha falhou a validação:
   // a nova tentativa só grava a ficha, não volta a criar (daria 409).
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const { user } = useAuth();
+  const { incomingLine } = useWebphone();
+  // Chaves já gravadas quando a ficha abriu: no script aparecem como texto.
+  const [prefilled, setPrefilled] = useState<Set<string>>(new Set());
+  const [showFields, setShowFields] = useState(false);
 
   const start = (f: ContactForm) => {
     setFormId(f.id);
     setValues(Object.fromEntries(f.fields.map((x) => [x.key!, attributes?.[x.key!] ?? (x.type === 'yesno' ? null : '')])));
+    setPrefilled(new Set(f.fields.map((x) => x.key!).filter((k) => filled(attributes?.[k]))));
   };
   // Abre a ficha do grupo da chamada; sem grupo (ou sem ficha para ele), a primeira.
   useEffect(() => {
@@ -114,7 +177,16 @@ export function ContactFormFill({ contactId, attributes, legId, groupId, newPhon
               {forms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
             </select>
           )}
-          {form.fields.filter((f) => visible(f, values)).map((f) => {
+          {form.script && (
+            <>
+              <ScriptView script={form.script} fields={form.fields} values={values} prefilled={prefilled} set={set}
+                builtins={{ nome: (isNew ? name : contactName) ?? '', agente: user?.name ?? '', linha: incomingLine ?? '' }} />
+              <button type="button" className="text-xs font-medium text-blue-600 hover:underline" onClick={() => setShowFields((s) => !s)}>
+                {showFields ? t('contactForms.hideFields') : t('contactForms.showFields')}
+              </button>
+            </>
+          )}
+          {(!form.script || showFields) && form.fields.filter((f) => visible(f, values)).map((f) => {
             const k = f.key!;
             const v = values[k];
             const label = <span className="mb-1 block text-xs font-medium text-gray-700">{f.label}{f.required && <span className="text-red-500"> *</span>}</span>;
@@ -178,6 +250,7 @@ function FormEditor({ form, onClose }: { form: ContactForm | 'new'; onClose: () 
   const { data: groups } = useQuery({ queryKey: ['telephony', 'groups'], queryFn: telephonyApi.listGroups, retry: false });
   const [name, setName] = useState(form === 'new' ? '' : form.name);
   const [groupIds, setGroupIds] = useState<string[]>(form === 'new' ? [] : form.groupIds);
+  const [script, setScript] = useState(form === 'new' ? '' : form.script ?? '');
   const [fields, setFields] = useState<ContactField[]>(form === 'new' ? [blankField()] : structuredClone(form.fields));
   // Opções da lista editadas como texto ("a, b, c") e convertidas ao gravar.
   const [optText, setOptText] = useState<string[]>(fields.map((f) => f.options?.join(', ') ?? ''));
@@ -188,7 +261,7 @@ function FormEditor({ form, onClose }: { form: ContactForm | 'new'; onClose: () 
         ...f,
         ...(f.type === 'select' ? { options: optText[i]!.split(',').map((o) => o.trim()).filter(Boolean) } : { options: undefined }),
       }));
-      const data = { name, fields: out, groupIds };
+      const data = { name, fields: out, groupIds, script };
       return form === 'new' ? contactFormsApi.create(data) : contactFormsApi.update(form.id, data);
     },
     onSuccess: () => { success(t('common.saved')); void qc.invalidateQueries({ queryKey: ['contact-forms'] }); onClose(); },
@@ -261,6 +334,14 @@ function FormEditor({ form, onClose }: { form: ContactForm | 'new'; onClose: () 
           {t('contactForms.addField')}
         </Button>
         <p className="text-xs text-gray-400">{t('contactForms.showIfHint')}</p>
+        <div>
+          <p className="mb-1 text-sm font-medium text-gray-700">{t('contactForms.script')}</p>
+          <textarea className={clsx(field, 'font-mono')} rows={8} value={script} onChange={(e) => setScript(e.target.value)} maxLength={20000} />
+          <p className="mt-1 text-xs text-gray-500">
+            {t('contactForms.scriptHint')}{' '}
+            {[...BUILTINS, ...fields.filter((f) => f.key).map((f) => f.key!)].map((k) => <code key={k} className="mr-1 rounded bg-gray-100 px-1">{`{{${k}}}`}</code>)}
+          </p>
+        </div>
       </div>
     </Modal>
   );

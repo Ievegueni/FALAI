@@ -707,9 +707,9 @@ export const telephonyApi = {
 
   // Grupos
   listGroups: () => get<ExtensionGroup[]>('/tenant/extension-groups'),
-  createGroup: (data: { name: string; isDefault?: boolean; memberIds?: string[] }) =>
+  createGroup: (data: { name: string; isDefault?: boolean; memberIds?: string[]; ticketEmail?: string | null }) =>
     post<ExtensionGroup>('/tenant/extension-groups', data),
-  updateGroup: (id: string, data: { name?: string; isDefault?: boolean; memberIds?: string[] }) =>
+  updateGroup: (id: string, data: { name?: string; isDefault?: boolean; memberIds?: string[]; ticketEmail?: string | null }) =>
     put<ExtensionGroup>(`/tenant/extension-groups/${id}`, data),
   deleteGroup: (id: string) => del<void>(`/tenant/extension-groups/${id}`),
 
@@ -1564,7 +1564,7 @@ export interface ContactField {
   /** Só aparece quando o campo `key` (sim/não ou lista, anterior) tem o valor `equals`. */
   showIf?: { key: string; equals: string | boolean };
 }
-export interface ContactForm { id: string; name: string; isActive: boolean; fields: ContactField[]; groupIds: string[]; updatedAt: string }
+export interface ContactForm { id: string; name: string; isActive: boolean; fields: ContactField[]; groupIds: string[]; script: string | null; updatedAt: string }
 /** As 21 províncias (espelha PROVINCES em apps/api/src/services/contactForms.service.ts). */
 export const PROVINCES = [
   'Bengo', 'Benguela', 'Bié', 'Cabinda', 'Cuando', 'Cuanza Norte', 'Cuanza Sul', 'Cubango', 'Cunene', 'Huambo', 'Huíla',
@@ -1573,8 +1573,8 @@ export const PROVINCES = [
 
 export const contactFormsApi = {
   list: (all = false) => get<{ data: ContactForm[] }>(`/tenant/contact-forms${all ? '?all=1' : ''}`).then((r) => r.data),
-  create: (data: { name: string; fields: ContactField[]; groupIds?: string[] }) => post<ContactForm>('/tenant/contact-forms', data),
-  update: (id: string, data: { name: string; fields: ContactField[]; groupIds?: string[]; isActive?: boolean }) => put<ContactForm>(`/tenant/contact-forms/${id}`, data),
+  create: (data: { name: string; fields: ContactField[]; groupIds?: string[]; script?: string | null }) => post<ContactForm>('/tenant/contact-forms', data),
+  update: (id: string, data: { name: string; fields: ContactField[]; groupIds?: string[]; isActive?: boolean; script?: string | null }) => put<ContactForm>(`/tenant/contact-forms/${id}`, data),
   fill: (contactId: string, data: { formId: string; values: Record<string, unknown>; legId?: string }) =>
     post<{ ok: true; attributes: Record<string, unknown> }>(`/tenant/callers/${contactId}/form`, data),
 };

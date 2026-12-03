@@ -1,6 +1,7 @@
 import { prisma, type Prisma, type TicketEventType, type TicketPriority, type TicketStatus } from "@falai/db";
 import { enqueueNotePush, enqueueTicketPush } from "./helpdesk/sync.js";
 import { tenantTargets, type ServiceTargets } from "./serviceTargets.js";
+import { enqueueTicketEmail } from "./ticketEmail.service.js";
 
 /**
  * Tickets (centro de atendimento, fase 1) — ver docs/PLANO-CENTRO-ATENDIMENTO.md.
@@ -193,17 +194,21 @@ export interface CreateTicketInput {
  */
 export async function createTicket(tenantId: string, authorId: string | null, input: CreateTicketInput) {
   let contactId = input.contactId ?? null;
+  // Aberto a partir de uma chamada sem grupo escolhido: fica no grupo por onde a
+  // chamada entrou — é esse grupo que recebe o aviso por email (ticketEmail.service).
+  let groupId = input.groupId ?? null;
   if (input.callId) {
-    const call = await prisma.call.findFirst({ where: { id: input.callId, tenantId }, select: { contactId: true } });
+    const call = await prisma.call.findFirst({ where: { id: input.callId, tenantId }, select: { contactId: true, groupId: true } });
     if (!call) throw new TicketError(400, "Chamada não encontrada");
     contactId ??= call.contactId;
+    groupId ??= call.groupId;
   }
   if (input.conversationId) {
     const conv = await prisma.conversation.findFirst({ where: { id: input.conversationId, tenantId }, select: { contactId: true } });
     if (!conv) throw new TicketError(400, "Conversa não encontrada");
     contactId ??= conv.contactId;
   }
-  await validateRefs(tenantId, { ...input, contactId });
+  await validateRefs(tenantId, { ...input, contactId, groupId });
   // Sem prazo indicado: o da política da prioridade (metas do cliente), se houver.
   const now = new Date();
   const dueAt = input.dueAt ?? autoDueAt(now, input.priority ?? "MEDIUM", (await tenantTargets(tenantId)).ticketHours);
@@ -220,7 +225,7 @@ export async function createTicket(tenantId: string, authorId: string | null, in
         supportLevel: input.supportLevel ?? 1,
         contactId,
         assigneeId: input.assigneeId ?? null,
-        groupId: input.groupId ?? null,
+        groupId,
         categoryId: input.categoryId ?? null,
         subcategoryId: input.subcategoryId ?? null,
         dueAt,
@@ -241,6 +246,7 @@ export async function createTicket(tenantId: string, authorId: string | null, in
     return ticket;
   }).then(async (ticket) => {
     await enqueueTicketPush(tenantId, ticket.id); // helpdesk externo, se o cliente tiver
+    if (ticket.groupId) await enqueueTicketEmail(tenantId, ticket.id); // aviso ao destino do grupo, se tiver
     return ticket;
   });
 }

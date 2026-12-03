@@ -509,14 +509,16 @@ describe("chamada de entrada — alguém desliga", () => {
 describe("chamada de entrada — pernas (relatórios de atendimento)", () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
 
-  it("abre uma perna por extensão e manda o id no INVITE", async () => {
+  it("abre uma perna por extensão e manda o id e a linha no INVITE", async () => {
     const s = setup();
+    resolveInboundForTenant.mockResolvedValue({ tenantId: "tnt_1", name: "Cobrança", destType: "EXTENSION", destValue: "201" });
     await s.emit(START);
     expect(legs).toHaveLength(1);
     expect(legs[0]).toMatchObject({ extensionId: "ext_201", groupId: null, outcome: null });
     expect(s.asterisk.originateToPjsipEndpoint).toHaveBeenCalledWith(
       "ext_Ab12", "ring:br1", "+244923111222", 25,
-      { "PJSIP_HEADER(add,X-Falai-Leg-Id)": "leg_1" }
+      // Nome da rota + número marcado, codificado (acentos num header SIP).
+      { "PJSIP_HEADER(add,X-Falai-Leg-Id)": "leg_1", "PJSIP_HEADER(add,X-Falai-Line)": encodeURIComponent("Cobrança · 220001") }
     );
     expect(rows[0]!).toHaveProperty("queuedAt");
   });

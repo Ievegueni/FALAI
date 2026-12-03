@@ -32,6 +32,8 @@ interface WebphoneContextValue {
   incomingLegId: string | null;
   /** Segundos que a chamada a entrar esperou na fila (X-Falai-Queue-Wait); null = não veio da fila. */
   incomingQueueWaitSecs: number | null;
+  /** Linha por onde a chamada entrou (X-Falai-Line, ex. "Cobrança · 244923000000"); null = desconhecida/saída. */
+  incomingLine: string | null;
   error: string | null;
   /** Esta sessão é uma supervisão (o utilizador é o supervisor a ouvir). */
   supervising: boolean;
@@ -70,6 +72,7 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
   const [remoteIdentity, setRemoteIdentity] = useState<string | null>(null);
   const [incomingLegId, setIncomingLegId] = useState<string | null>(null);
   const [incomingQueueWaitSecs, setIncomingQueueWaitSecs] = useState<number | null>(null);
+  const [incomingLine, setIncomingLine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [supervising, setSupervising] = useState(false);
   const [supervisedMode, setSupervisedMode] = useState<SupervisionMode | null>(null);
@@ -120,6 +123,7 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
       setCallState(initialState);
       setRemoteIdentity(session.remote_identity?.uri?.user ?? null);
       setIncomingLegId(null);
+      setIncomingLine(null);
 
       // O áudio remoto liga-se assim que a faixa chega (evento 'track'), e não
       // só no 'confirmed': no Safari a faixa pode chegar antes ou depois.
@@ -217,6 +221,11 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
           // Posto pelo router de entrada (inboundCallRouter.service.ts) para
           // o motivo de uma recusa ficar na perna certa dos relatórios.
           setIncomingLegId(request.getHeader('X-Falai-Leg-Id') || null);
+          let line: string | null = null;
+          try {
+            line = decodeURIComponent(request.getHeader('X-Falai-Line') || '') || null;
+          } catch { /* header mal formado: fica sem linha */ }
+          setIncomingLine(line);
           // Vem da fila de espera: sinal próprio (bip + notificação do sistema),
           // mesmo com o CRM noutro separador.
           const waited = Number(request.getHeader('X-Falai-Queue-Wait')) || null;
@@ -239,7 +248,8 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
             return;
           }
           if (locationRef.current !== '/webphone') {
-            info(waited ? `Chamada da fila (esperou ${fmtWait(waited)}) — abra o Webphone para atender.` : 'Chamada a entrar — abra o Webphone para atender.');
+            const via = line ? ` pela linha ${line}` : '';
+            info(waited ? `Chamada da fila${via} (esperou ${fmtWait(waited)}) — abra o Webphone para atender.` : `Chamada a entrar${via} — abra o Webphone para atender.`);
           }
         });
 
@@ -267,7 +277,8 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
       }
       setError(null);
       unlockRemoteAudio();
-      const session = ua.call(number);
+      // Sem mediaConstraints o JsSIP pede áudio E vídeo: o Chrome pedia a câmara.
+      const session = ua.call(number, { mediaConstraints: { audio: true, video: false } });
       attachSession(session, 'calling');
     },
     [attachSession, registration, toastError, unlockRemoteAudio],
@@ -351,6 +362,7 @@ export function WebphoneProvider({ children }: { children: ReactNode }) {
         remoteIdentity,
         incomingLegId,
         incomingQueueWaitSecs,
+        incomingLine,
         supervising,
         supervisedMode,
         error,

@@ -1319,7 +1319,10 @@
       "BARGE": "Um supervisor entrou na chamada (o cliente ouve-o)."
     },
     "pauseWithReason": "Pausar…",
-    "fromQueue": "Da fila · esperou {{wait}}"
+    "fromQueue": "Da fila · esperou {{wait}}",
+    "line": "Linha",
+    "minimize": "Minimizar",
+    "expand": "Expandir"
   },
   "telephony": {
     "title": "Telefonia",
@@ -1353,6 +1356,8 @@
     "newGroup": "Novo grupo",
     "editGroup": "Editar grupo",
     "groupName": "Nome do grupo",
+    "groupTicketEmail": "Email dos tickets novos",
+    "groupTicketEmailHint": "Cada ticket novo deste grupo (ex.: aberto durante a chamada) é enviado para aqui. Vários separados por vírgula; vazio = sem envio.",
     "members": "Membros",
     "memberCount": "{{count}} extensões",
     "groupDeleted": "Grupo eliminado",
@@ -2140,6 +2145,10 @@
     "showIf": "Mostrar só quando",
     "always": "sempre",
     "showIfHint": "Para usar um campo novo como condição, grave a ficha primeiro.",
+    "script": "Script de fala (opcional)",
+    "scriptHint": "Escreva o texto e ponha uma destas chaves onde quer os dados: o que o cliente já tem aparece preenchido, o que falta vira caixa para o agente escrever.",
+    "showFields": "Ver todos os campos",
+    "hideFields": "Esconder os campos",
     "allContacts": "Todos os contactos",
     "incompleteIn": "Incompletos em: {{name}}"
   }

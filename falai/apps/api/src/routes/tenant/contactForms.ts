@@ -16,6 +16,7 @@ const formSchema = z.object({
   fields: z.unknown(),
   groupIds: z.array(z.string()).max(200).optional(),
   isActive: z.boolean().optional(),
+  script: z.string().max(20_000).nullable().optional(),
 });
 const fillSchema = z.object({
   formId: z.string(),
@@ -55,6 +56,7 @@ export const tenantContactFormsRoutes: FastifyPluginAsync = async (fastify) => {
       fields,
       ...(body.groupIds && { groupIds: [...new Set(body.groupIds)] }),
       ...(body.isActive !== undefined && { isActive: body.isActive }),
+      ...(body.script !== undefined && { script: body.script?.trim() || null }),
     };
     if (!id) {
       const row = await prisma.contactForm.create({ data: { tenantId, ...data } }).catch(() => null);

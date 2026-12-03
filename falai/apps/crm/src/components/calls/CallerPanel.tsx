@@ -55,7 +55,8 @@ function HistoryRow({ h }: { h: CallerHistoryItem }) {
   );
 }
 
-export function CallerPanel({ legId, number, onClose }: { legId?: string | null; number?: string | null; onClose?: () => void }) {
+/** `wide`: o webphone está minimizado e o painel (com o script) ocupa a largura toda. */
+export function CallerPanel({ legId, number, onClose, wide }: { legId?: string | null; number?: string | null; onClose?: () => void; wide?: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const { success, error } = useToast();
@@ -67,6 +68,7 @@ export function CallerPanel({ legId, number, onClose }: { legId?: string | null;
     staleTime: 30_000,
   });
   const refresh = () => void qc.invalidateQueries({ queryKey: key });
+  const width = wide ? 'w-full' : 'w-full lg:max-w-md';
   // Mesma consulta (e cache) da ContactFormFill: decide se o número novo vê a ficha.
   const { data: forms } = useQuery({ queryKey: ['contact-forms'], queryFn: () => contactFormsApi.list(), staleTime: 60_000 });
 
@@ -131,18 +133,18 @@ export function CallerPanel({ legId, number, onClose }: { legId?: string | null;
   );
 
   if (isLoading || !caller) {
-    return <Card className="w-full lg:max-w-md"><p className="text-sm text-gray-400">{t('callerPanel.loading')}</p></Card>;
+    return <Card className={width}><p className="text-sm text-gray-400">{t('callerPanel.loading')}</p></Card>;
   }
 
   if (caller.kind === 'HIDDEN') {
-    return <Card className="w-full lg:max-w-md">{header(<EyeOff className="h-5 w-5" />, t('callerPanel.hidden'))}</Card>;
+    return <Card className={width}>{header(<EyeOff className="h-5 w-5" />, t('callerPanel.hidden'))}</Card>;
   }
 
   // ── Não identificado: a ficha abre já (cria o contacto ao gravar); sem
   //    fichas configuradas, fica o contacto rápido de sempre ──
   if (!contact) {
     return (
-      <Card className="w-full lg:max-w-md space-y-4">
+      <Card className={clsx(width, 'space-y-4')}>
         {header(<UserRound className="h-5 w-5" />, t('callerPanel.unknown'), caller.display)}
         {caller.national && (forms?.length ?? 0) > 0 && (
           <ContactFormFill contactId={null} attributes={null} newPhone={caller.national} legId={legId ?? null} groupId={data?.groupId ?? null} onSaved={refresh} />
@@ -172,7 +174,7 @@ export function CallerPanel({ legId, number, onClose }: { legId?: string | null;
   const showMore = hasMore ?? data?.history?.hasMore ?? false;
 
   return (
-    <Card className="w-full lg:max-w-md space-y-4">
+    <Card className={clsx(width, 'space-y-4')}>
       {editing ? (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (editing.name.trim()) update.mutate(); }}>
           <Input label={t('common.name')} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} autoFocus maxLength={120} />
@@ -202,7 +204,7 @@ export function CallerPanel({ legId, number, onClose }: { legId?: string | null;
       )}
 
       {/* Ficha de recolha de dados — abre já, grava no perfil do cliente */}
-      <ContactFormFill contactId={contact.id} attributes={contact.attributes} legId={legId ?? null} groupId={data?.groupId ?? null} onSaved={refresh} />
+      <ContactFormFill contactId={contact.id} contactName={contact.name} attributes={contact.attributes} legId={legId ?? null} groupId={data?.groupId ?? null} onSaved={refresh} />
 
       {/* Destaques */}
       <div className="grid grid-cols-2 gap-3">

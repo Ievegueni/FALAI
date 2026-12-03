@@ -101,6 +101,7 @@ import { tenantKnowledgeRoutes } from "./routes/tenant/knowledge.js";
 import { tenantTeamChatRoutes } from "./routes/tenant/teamChat.js";
 import { tenantHelpdeskRoutes, helpdeskWebhookRoutes } from "./routes/tenant/helpdesk.js";
 import { startHelpdeskSync } from "./services/helpdesk/sync.js";
+import { startTicketEmail } from "./services/ticketEmail.service.js";
 import { platformStatus, startPlatformHealth } from "./services/platformHealth.service.js";
 import { publicChatRoutes } from "./routes/public/chat.js";
 import { publicWaRoutes } from "./routes/public/wa.js";
@@ -472,6 +473,9 @@ async function buildApp() {
   // Helpdesk externo (Freshdesk) por cliente: fila de envio + reconciliação a cada 5 min.
   const stopHelpdesk = startHelpdeskSync(fastify.log);
   fastify.addHook("onClose", async () => stopHelpdesk());
+  // Aviso por email dos tickets novos ao destino do grupo.
+  const stopTicketEmail = startTicketEmail(fastify.log);
+  fastify.addHook("onClose", async () => stopTicketEmail());
   // Sessões de agentes que ficaram abertas se a API caiu (fase 5).
   await closeStaleSessions().catch((err) => fastify.log.warn({ err }, "agent_session.close_stale_error"));
 

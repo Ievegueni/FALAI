@@ -524,6 +524,8 @@ export interface ExtensionGroup {
   name: string;
   isDefault: boolean;
   permissions: Record<string, unknown> | null;
+  /** Destino(s) do aviso por email dos tickets novos do grupo. */
+  ticketEmail: string | null;
   members: ExtensionGroupMemberRef[];
   total: number;
 }
