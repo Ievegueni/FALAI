@@ -414,8 +414,9 @@ export function WebphonePage() {
           pelo número — o marcado ou, se a chamada veio de fora do teclado, o da sessão. */}
       {!incomingLegId && (inCall || incoming) && panelNumber && <CallerPanel key={`num-${panelNumber}`} number={panelNumber} wide={minimized} />}
       </div>
+      {/* Em cima à direita: em baixo ficam os toasts e o aviso de callback, que o tapavam. */}
       {minimized && (
-        <div className="fixed bottom-4 right-4 z-40 w-72 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+        <div className="fixed top-16 right-4 z-40 w-72 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
           {lineBanner(true)}
           <div className="flex items-center gap-2 px-3 py-2">
             <div className="min-w-0 flex-1">
