@@ -91,11 +91,39 @@ export class AudioCache {
 
     const exists = await this.redis.exists(cacheKey);
     if (!exists) {
-      const { wavBuffer } = await this.tts.synthesize({ text, voiceId });
+      const { wavBuffer, fallback } = await this.tts.synthesize({ text, voiceId });
       await this.telephony.uploadPrompt(name, wavBuffer);
-      await this.redis.set(cacheKey, "1");
+      // Áudio da voz de recurso (a voz pedida falhou): só 1 h, para voltar a
+      // tentar a voz certa mais tarde em vez de ficar com o recurso para sempre.
+      if (fallback) await this.redis.set(cacheKey, "1", "EX", 3600);
+      else await this.redis.set(cacheKey, "1");
     }
 
     return name;
+  }
+
+  /**
+   * Saudação de um menu IVR. Sem cache: o texto pode mudar a cada gravação e o
+   * nome é fixo por menu, por isso sintetiza e substitui sempre.
+   */
+  async prepareIvrPrompt(menuId: string, text: string): Promise<string> {
+    return this.prepareNamedPrompt(`ivr_${menuId}`, text);
+  }
+
+  /** Prompt fixo com nome dado (ex.: inquérito de satisfação), sintetizado e substituído sempre. */
+  async prepareNamedPrompt(name: string, text: string): Promise<string> {
+    const { wavBuffer } = await this.tts.synthesize({ text, voiceId: this.defaultVoiceId });
+    await this.telephony.uploadPrompt(name, wavBuffer);
+    return name;
+  }
+
+  /** Saudação IVR carregada pelo cliente — substitui a de TTS com o mesmo nome. */
+  async uploadIvrPrompt(menuId: string, wavBuffer: Buffer): Promise<void> {
+    await this.telephony.uploadPrompt(`ivr_${menuId}`, wavBuffer);
+  }
+
+  /** Boas-vindas do menu IVR, tocadas uma vez antes da saudação. */
+  async uploadIvrWelcome(menuId: string, wavBuffer: Buffer): Promise<void> {
+    await this.telephony.uploadPrompt(`ivr_${menuId}_welcome`, wavBuffer);
   }
 }

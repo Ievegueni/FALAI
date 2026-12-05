@@ -45,7 +45,9 @@ export class ClaudeAdapter implements LlmProvider {
 
   constructor(config: ClaudeConfig) {
     this.config = config;
-    this.client = new Anthropic({ apiKey: config.apiKey });
+    // fetch nativo do Node: o node-fetch 2.7 que o SDK 0.30 usa por omissão dá
+    // "Premature close" ao descomprimir o gzip das respostas da Anthropic (Node 22).
+    this.client = new Anthropic({ apiKey: config.apiKey, fetch: globalThis.fetch as unknown as NonNullable<ConstructorParameters<typeof Anthropic>[0]>["fetch"] });
   }
 
   async generateTurnResponse(params: {
@@ -110,6 +112,49 @@ export class ClaudeAdapter implements LlmProvider {
       durationMs,
       inputTokens: response.usage.input_tokens,
       outputTokens: response.usage.output_tokens,
+    };
+  }
+
+  /**
+   * Resposta estruturada (JSON) por uma ferramenta forçada — usado fora das
+   * chamadas (ex.: análise dos relatórios). Em stub devolve null: quem chama
+   * decide o que mostrar sem gastar tokens.
+   */
+  async structured(params: {
+    system: string;
+    user: string;
+    tool: { name: string; description: string; input_schema: Anthropic.Tool["input_schema"] };
+    model?: string;
+    maxTokens?: number;
+    timeoutMs?: number;
+  }): Promise<{ input: unknown; inputTokens: number; outputTokens: number; durationMs: number; model: string } | null> {
+    if (this.config.stubMode) return null;
+    const startedAt = Date.now();
+    const model = params.model ?? this.config.model ?? "claude-sonnet-4-6";
+    const response = await this.client.messages.create(
+      {
+        model,
+        max_tokens: params.maxTokens ?? 2048,
+        system: params.system,
+        tools: [params.tool],
+        tool_choice: { type: "tool", name: params.tool.name },
+        messages: [{ role: "user", content: params.user }],
+        // Sem raciocínio, como no Sonnet 4.6: no Sonnet 5 vem ligado por omissão e
+        // gastaria o max_tokens antes da resposta. O SDK 0.30 não conhece o campo
+        // nos tipos, mas envia-o. (Opus 5.5 / Fable 5.1 recusam isto — e a escolha
+        // forçada da ferramenta — se um dia se mudar para eles.)
+        thinking: { type: "disabled" },
+      } as Anthropic.MessageCreateParamsNonStreaming,
+      { timeout: params.timeoutMs ?? 60_000, maxRetries: 1 },
+    );
+    const block = response.content.find((b) => b.type === "tool_use") as Anthropic.ToolUseBlock | undefined;
+    if (!block) throw new Error("Claude não devolveu a resposta estruturada");
+    return {
+      input: block.input,
+      inputTokens: response.usage.input_tokens,
+      outputTokens: response.usage.output_tokens,
+      durationMs: Date.now() - startedAt,
+      model,
     };
   }
 

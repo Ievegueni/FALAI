@@ -1,12 +1,15 @@
 import type { FastifyPluginAsync } from "fastify";
 import { prisma, Prisma } from "@falai/db";
 import { z } from "zod";
+import { EMAIL } from "../../services/ticketEmail.service.js";
 
 const createSchema = z.object({
   name: z.string().min(2).max(64),
   isDefault: z.boolean().optional(),
   permissions: z.record(z.string(), z.unknown()).optional(),
   memberIds: z.array(z.string().cuid()).optional(),
+  // Aviso dos tickets novos: um ou mais emails separados por vírgula ("" ou null = sem aviso).
+  ticketEmail: z.string().trim().max(500).nullable().optional().refine((v) => !v || v.split(/[,;\s]+/).filter(Boolean).every((e) => EMAIL.test(e)), "Email inválido"),
 });
 const updateSchema = createSchema.partial();
 
@@ -22,7 +25,7 @@ export const tenantExtensionGroupsRoutes: FastifyPluginAsync = async (fastify) =
   }
 
   function serialize(g: {
-    id: string; name: string; isDefault: boolean; permissions: unknown;
+    id: string; name: string; isDefault: boolean; permissions: unknown; ticketEmail: string | null;
     members: { extension: { id: string; number: string; callerId: string } }[];
   }) {
     return {
@@ -30,6 +33,7 @@ export const tenantExtensionGroupsRoutes: FastifyPluginAsync = async (fastify) =
       name: g.name,
       isDefault: g.isDefault,
       permissions: g.permissions,
+      ticketEmail: g.ticketEmail,
       members: g.members.map((m) => m.extension),
       total: g.members.length,
     };
@@ -69,6 +73,7 @@ export const tenantExtensionGroupsRoutes: FastifyPluginAsync = async (fastify) =
         tenantId,
         name: body.name,
         isDefault: body.isDefault ?? false,
+        ticketEmail: body.ticketEmail || null,
         ...(body.permissions !== undefined ? { permissions: body.permissions as Prisma.InputJsonValue } : {}),
         members: { create: members.map((extensionId) => ({ extensionId })) },
       },
@@ -103,6 +108,7 @@ export const tenantExtensionGroupsRoutes: FastifyPluginAsync = async (fastify) =
         data: {
           ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.isDefault !== undefined ? { isDefault: body.isDefault } : {}),
+          ...(body.ticketEmail !== undefined ? { ticketEmail: body.ticketEmail || null } : {}),
           ...(body.permissions !== undefined ? { permissions: body.permissions as Prisma.InputJsonValue } : {}),
         },
       });
