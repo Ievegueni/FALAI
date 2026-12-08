@@ -18,6 +18,22 @@ export interface PriceConfig {
   pricePerCallCents: number;
 }
 
+/** Até quantos dígitos um número é uma extensão e não um número público. */
+const MAX_INTERNAL_DIGITS = 6;
+
+/**
+ * Chamada interna: quem liga é uma extensão da central do próprio cliente
+ * (ex.: o 2009 da ANGOVOIP a ligar para o seu DID), não um número da rede
+ * pública. Os números angolanos têm 9 dígitos (12 com o 244) e os DIDs fixos
+ * ainda mais, por isso tudo o que tem até 6 dígitos é uma extensão. Estas
+ * chamadas ficam registadas mas não se cobram.
+ */
+export function isInternalNumber(n: string | null | undefined): boolean {
+  if (!n) return false;
+  const digits = n.replace(/^\+/, "");
+  return /^\d+$/.test(digits) && digits.length <= MAX_INTERNAL_DIGITS;
+}
+
 /**
  * Custo real de uma chamada conforme o modo de cobrança.
  *   PER_MINUTE → ceil(segundos/60) × preço/min (arredonda ao minuto)

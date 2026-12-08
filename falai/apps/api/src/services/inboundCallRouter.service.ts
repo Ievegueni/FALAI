@@ -60,6 +60,7 @@ import {
 import {
   computeCallCost,
   effectivePrice,
+  isInternalNumber,
   reserveBalance,
   type PriceConfig,
 } from "./billing.service.js";
@@ -1077,6 +1078,12 @@ async function closeInboundCall(
           log,
         });
       }
+      return;
+    }
+    // Chamada interna (uma extensão da central do cliente a ligar para o seu
+    // DID): fica registada, mas não se cobra nem se manda inquérito por SMS.
+    if (isInternalNumber(call.fromNumber)) {
+      log.info({ callId: call.id, tenantId: call.tenantId, from: call.fromNumber, billedSecs }, "inbound_call_router.internal_not_charged");
       return;
     }
     await chargeInboundCall(call.id, call.tenantId, billedSecs, log);

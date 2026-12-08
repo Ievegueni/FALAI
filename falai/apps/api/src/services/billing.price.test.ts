@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effectivePrice, computeCallCost, computeReservation } from "./billing.service.js";
+import { effectivePrice, computeCallCost, computeReservation, isInternalNumber } from "./billing.service.js";
 
 const plan = { billingMode: "PER_MINUTE" as const, pricePerMinuteCents: 5000, pricePerCallCents: 3000 };
 
@@ -31,5 +31,21 @@ describe("effectivePrice", () => {
   it("não mexe no preço por chamada", () => {
     const p = effectivePrice({ billingModeOverride: "PER_CALL", pricePerMinuteOverrideCents: 3500, plan });
     expect(computeCallCost(90, p)).toBe(3000);
+  });
+});
+
+describe("isInternalNumber", () => {
+  it("extensões da central do cliente são internas", () => {
+    for (const n of ["2009", "1000", "600", "+2009", "123456"]) expect(isInternalNumber(n)).toBe(true);
+  });
+
+  it("números públicos e DIDs não são internos", () => {
+    for (const n of ["924437757", "244924437757", "+244924437757", "878012182015", "226777001", "1234567"]) {
+      expect(isInternalNumber(n)).toBe(false);
+    }
+  });
+
+  it("vazio, anónimo ou texto não conta como interno", () => {
+    for (const n of [null, undefined, "", "anonymous", "20a9"]) expect(isInternalNumber(n)).toBe(false);
   });
 });
