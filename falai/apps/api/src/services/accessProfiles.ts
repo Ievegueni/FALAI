@@ -103,3 +103,21 @@ export function requireProfileAccess(key: (typeof EXTRA_PROFILE_KEYS)[number]) {
     }
   };
 }
+
+/** Nome do perfil que os agentes criados pelo cliente recebem automaticamente. */
+export const DEFAULT_AGENT_PROFILE_NAME = "Agente";
+
+/**
+ * Perfil a dar a um utilizador criado (ou passado a agente) no CRM: os agentes
+ * (MEMBER) recebem o perfil "Agente" do cliente, se existir. Sem isto, cada
+ * agente novo nascia sem perfil e via todos os módulos (saldo, campanhas, ...),
+ * porque o perfil só se atribuía à mão no backoffice. Outros papéis: null.
+ */
+export async function defaultAccessProfileId(tenantId: string, role: string): Promise<string | null> {
+  if (role !== "MEMBER") return null;
+  const profile = await prisma.accessProfile.findFirst({
+    where: { tenantId, name: { equals: DEFAULT_AGENT_PROFILE_NAME, mode: "insensitive" } },
+    select: { id: true },
+  });
+  return profile?.id ?? null;
+}

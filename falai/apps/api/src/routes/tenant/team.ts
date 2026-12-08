@@ -3,6 +3,7 @@ import { prisma } from "@falai/db";
 import { z } from "zod";
 import { hashPassword } from "../../services/auth.service.js";
 import { isConfigAdmin, isOpsManager } from "../../services/userScope.js";
+import { defaultAccessProfileId, invalidateUserPermissions } from "../../services/accessProfiles.js";
 
 const MANAGER_ASSIGNABLE = new Set(["SUPERVISOR", "MEMBER", "VIEWER", "AUDITOR"]);
 
@@ -148,6 +149,7 @@ export const tenantTeamRoutes: FastifyPluginAsync = async (fastify) => {
         name: body.name,
         email: body.email,
         role: body.role,
+        accessProfileId: await defaultAccessProfileId(tenantId, body.role),
         passwordHash: await hashPassword(body.password),
         ...(body.extensionId && { extensionId: body.extensionId }),
         ...(body.role === "SUPERVISOR" && checked.supervisedGroupIds && {
@@ -193,10 +195,17 @@ export const tenantTeamRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.status(400).send({ error: "Para atribuir grupos, escolha a extensão do utilizador" });
     }
 
+    // Passou a agente e não tinha perfil: recebe o perfil "Agente" do cliente.
+    const newProfileId =
+      body.role === "MEMBER" && target.role !== "MEMBER" && !target.accessProfileId
+        ? await defaultAccessProfileId(tenantId, body.role)
+        : null;
+
     await prisma.tenantUser.update({
       where: { id: target.id },
       data: {
         ...(body.name && { name: body.name }),
+        ...(newProfileId && { accessProfileId: newProfileId }),
         // Password nova termina as sessões abertas com a antiga.
         ...(body.password && { passwordHash: await hashPassword(body.password), tokenVersion: { increment: 1 } }),
         ...(body.role && { role: body.role }),
@@ -207,6 +216,7 @@ export const tenantTeamRoutes: FastifyPluginAsync = async (fastify) => {
       },
     });
     if (extensionId && checked.groupIds) await setExtensionGroups(extensionId, checked.groupIds);
+    if (newProfileId) invalidateUserPermissions(target.id);
     if (body.password) {
       await fastify.audit({
         actorType: "TENANT_USER",
