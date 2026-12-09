@@ -2,14 +2,17 @@ export type { TelephonyProvider, DialParams, PlayPromptParams } from "./telephon
 export { YeastarAdapter, YeastarError } from "./telephony/YeastarAdapter.js";
 export type { YeastarConfig, YeastarCdrRecord } from "./telephony/YeastarAdapter.js";
 export { AsteriskAdapter, AsteriskError } from "./telephony/AsteriskAdapter.js";
-export type { AsteriskConfig } from "./telephony/AsteriskAdapter.js";
+export type { AsteriskConfig, AriChannelInfo } from "./telephony/AsteriskAdapter.js";
 export {
   trunkEndpointId,
   extensionEndpointId,
   extensionWebEndpointId,
+  extensionIpEndpointId,
   sipAuthUserFromEndpointId,
   formatDialNumber,
   parseDialFormat,
+  holdMusicClass,
+  holdMusicDir,
 } from "./telephony/asteriskNaming.js";
 export type { DialFormat } from "./telephony/asteriskNaming.js";
 export { NoopTrunkRuntimeAdapter } from "./telephony/TrunkRuntimeAdapter.js";
@@ -40,11 +43,14 @@ export {
   BlockedAddressError,
   ALLOWED_ENDPOINT_PORTS,
 } from "./llm/urlGuard.js";
+export { assertSafeWebhookUrl, assertPublicWebhookUrl, postWebhook } from "./http/safeWebhook.js";
 
 export type { TtsProvider } from "./tts/TtsProvider.js";
 export { ElevenLabsAdapter, silentWav } from "./tts/ElevenLabsAdapter.js";
 export type { ElevenLabsConfig } from "./tts/ElevenLabsAdapter.js";
 export { MacOsTtsAdapter } from "./tts/MacOsTtsAdapter.js";
+export { PiperTtsAdapter } from "./tts/PiperTtsAdapter.js";
+export { RoutingTtsAdapter, ELEVENLABS_VOICE_PREFIX } from "./tts/RoutingTtsAdapter.js";
 
 export type { SmsProvider, SendSmsParams, SendSmsResult } from "./sms/SmsProvider.js";
 export { countSegments } from "./sms/SmsProvider.js";

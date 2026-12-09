@@ -29,13 +29,16 @@
 import { chmod, chown, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TrunkRuntimeAdapter, PbxSyncPayload, PbxSyncResult } from "@falai/providers";
-import { trunkEndpointId, extensionEndpointId, extensionWebEndpointId } from "@falai/providers";
+import { trunkEndpointId, extensionEndpointId, extensionWebEndpointId, extensionIpEndpointId, holdMusicClass, holdMusicDir } from "@falai/providers";
+import { pickOutboundTrunk, sharedOutboundTrunk } from "./tenantOutboundTrunk.js";
 
 const AMI_URL = process.env["ASTERISK_AMI_URL"] ?? "";
 const AMI_USER = process.env["ASTERISK_AMI_USER"] ?? "";
 const AMI_PASSWORD = process.env["ASTERISK_AMI_PASSWORD"] ?? "";
 /** Pasta partilhada com o contentor do Asterisk (infra/asterisk/generated). */
 const GENERATED_DIR = process.env["ASTERISK_GENERATED_DIR"] ?? "";
+/** Pasta de sons do motor — é lá que ficam as músicas de espera (moh/<tenant>). */
+const SOUNDS_DIR = process.env["ASTERISK_SOUNDS_DIR"] ?? "";
 /**
  * Intervalo entre recarregamentos de módulos. O Asterisk não diz quando acabou
  * um reload, por isso é uma margem: 2s é folgado para o que medimos (um reload
@@ -117,6 +120,9 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
       // Um contexto de entrada por cliente com trunk exclusivo. Tem de ser
       // gerado porque os clientes mudam; o resto do dialplan é estático.
       await write("extensions-falai.conf", this.buildDialplan(payload));
+      // Uma classe de música de espera por cliente que a carregou. Incluído
+      // pelo musiconhold.conf (#include "generated/musiconhold-falai.conf").
+      await write("musiconhold-falai.conf", this.buildHoldMusic(payload));
     } catch (err) {
       this.log?.("pbx.runtime.write_failed", { err: String(err) });
       return { ok: false, engine: "asterisk", details: `não foi possível escrever a configuração: ${String(err)}` };
@@ -141,8 +147,20 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
   }
 
   /** Variáveis que o dialplan usa para saber por onde sair. */
+  private buildHoldMusic(payload: PbxSyncPayload): string {
+    const lines = ["; Gerado pela API do Falaí — não editar. Música de espera por cliente.", ""];
+    if (!SOUNDS_DIR) return lines.join("\n");
+    for (const tenantId of payload.holdMusicTenants ?? []) {
+      lines.push(`[${holdMusicClass(tenantId)}]`, "mode=files", `directory=${join(SOUNDS_DIR, holdMusicDir(tenantId))}`, "");
+    }
+    return lines.join("\n");
+  }
+
   private buildGlobals(payload: PbxSyncPayload): string {
-    const trunk = payload.trunks.find((t) => t.enabled);
+    // Saída por omissão = só um tronco PARTILHADO (tenantId nulo). Antes era
+    // "o primeiro tronco ativo", e bastava a ordem da BD mudar para todos os
+    // clientes saírem pelo tronco privado de outro.
+    const trunk = sharedOutboundTrunk(payload.trunks);
 
     // CDR do webphone/hardphone: o contexto [falai-cdr] do extensions.conf
     // entrega a chamada terminada à API por CURL. Precisa de saber o endereço
@@ -219,6 +237,10 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
         " same => n,Playback(demo-echotest)",
         " same => n,Echo()",
         " same => n(fim),Hangup()",
+        // O padrão `_.` também apanha a extensão especial `h`: sem esta linha,
+        // cada desligar voltava a entrar no Stasis como uma chamada para o DID
+        // "h", com no_route e um 404 ao atender um canal que já não existe.
+        "exten => h,1,Hangup()",
         "",
       );
     }
@@ -337,17 +359,46 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
     }
 
     for (const e of payload.extensions) {
+      // Cliente com tronco próprio: as chamadas marcadas nesta extensão saem
+      // por ele (variáveis de canal sobrepõem-se às globais do dialplan
+      // [from-internal]). Se o tronco dele estiver desligado, o endpoint
+      // aponta para um que não existe e a chamada falha: nunca sai pelo
+      // partilhado. Ver tenantOutboundTrunk.ts.
+      const choice = pickOutboundTrunk(e.tenantId, payload.trunks);
+      const outVars =
+        choice.kind === "own"
+          ? [`set_var=TRUNK_ENDPOINT=${trunkEndpointId(choice.trunk.name)}`, `set_var=TRUNK_USER=${choice.trunk.authUser}`]
+          : choice.kind === "own_disabled"
+            ? ["set_var=TRUNK_ENDPOINT=tronco_proprio_desligado", "set_var=TRUNK_USER=0"]
+            : [];
+      // Limite de chamadas de saída em simultâneo, verificado no dialplan
+      // (sair). Vale para o hardphone e o webphone da mesma extensão.
+      const limitVars = e.maxCalls != null ? [`set_var=FALAI_MAX_CALLS=${e.maxCalls}`] : [];
+
       // O endpoint chama-se como o UTILIZADOR SIP, não como o número: é assim
       // que o PJSIP identifica quem se regista, e é o que impede dois clientes
       // com a extensão 1000 de colidirem. Ver extensionEndpointId().
       const id = extensionEndpointId(e.sipAuthUser);
       const auth = `${id}_auth`;
+      // Segunda credencial com o NOME do endpoint (ext_<utilizador>) como
+      // utilizador de autenticação. Equipamentos que só têm um campo
+      // "utilizador" (ex.: VOS3000 da IA da FÁCIL) mandam o mesmo valor no
+      // From e no Digest; o From tem de ser ext_<utilizador> para o PJSIP
+      // encontrar o endpoint, por isso o Digest chega com ext_ e falhava
+      // contra a credencial normal. Mesma senha; só o hardphone a aceita.
+      const authExt = `${id}_auth_ext`;
       L.push(
         `; ─── Extensão ${e.number}${e.tenantName ? ` — ${e.tenantName}` : ""} ───`,
         `[${auth}]`,
         "type=auth",
         "auth_type=userpass",
         `username=${e.sipAuthUser}`,
+        `password=${e.sipAuthSecret}`,
+        "",
+        `[${authExt}]`,
+        "type=auth",
+        "auth_type=userpass",
+        `username=${id}`,
         `password=${e.sipAuthSecret}`,
         "",
         `[${id}]`,
@@ -360,7 +411,7 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
         "type=endpoint",
         "transport=transport-udp",
         `aors=${id}`,
-        `auth=${auth}`,
+        `auth=${auth},${authExt}`,
         "context=from-internal",
         "disallow=all",
         "allow=alaw,ulaw",
@@ -370,6 +421,8 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
         "force_rport=yes",
         "rewrite_contact=yes",
         `callerid=${e.callerId} <${e.number}>`,
+        ...outVars,
+        ...limitVars,
         ""
       );
 
@@ -405,8 +458,45 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
         "allow=opus,ulaw,alaw",
         "dtmf_mode=rfc4733",
         `callerid=${e.callerId} <${e.number}>`,
+        ...outVars,
+        ...limitVars,
         ""
       );
+
+      // "SIP mode" (IP a IP): sistemas de terceiros que mandam INVITE sem se
+      // registarem (ex.: VOS3000 da IA da FÁCIL). Endpoint sem auth, reconhecido
+      // só pelo IP de origem (endpoint_identifier_order começa por ip). Mesmas
+      // variáveis da extensão, por isso o limite (o grupo do dialplan corta o
+      // prefixo extip_), a saída e o CDR contam para esta extensão. aors= aponta
+      // para o AOR do hardphone: vindo destes IPs, o REGISTER também cai aqui
+      // e continua a ser aceite.
+      const trusted = e.trustedIps ?? [];
+      if (trusted.length > 0) {
+        const ipId = extensionIpEndpointId(e.sipAuthUser);
+        L.push(
+          `[${ipId}]`,
+          "type=endpoint",
+          "transport=transport-udp",
+          `aors=${id}`,
+          "context=from-internal",
+          "disallow=all",
+          "allow=alaw,ulaw",
+          "dtmf_mode=rfc4733",
+          "direct_media=no",
+          "rtp_symmetric=yes",
+          "force_rport=yes",
+          "rewrite_contact=yes",
+          `callerid=${e.callerId} <${e.number}>`,
+          ...outVars,
+          ...limitVars,
+          "",
+          `[${ipId}]`,
+          "type=identify",
+          `endpoint=${ipId}`,
+          ...trusted.map((ip) => `match=${ip}`),
+          ""
+        );
+      }
     }
 
     return L.join("\n");
@@ -429,20 +519,21 @@ export class AsteriskRuntimeAdapter implements TrunkRuntimeAdapter {
         return false;
       }
 
-      // Três reloads, por esta ordem, e todos são necessários:
+      // Quatro reloads, por esta ordem, e todos são necessários:
       //  - res_pjsip: relê endpoints, auths e aors.
       //  - res_pjsip_outbound_registration: sem este, um trunk REMOVIDO ou
       //    desactivado continua registado na operadora, porque o reload do
       //    res_pjsip não desmonta registos que deixaram de existir.
       //  - pbx_config: relê o dialplan, que é onde vivem as variáveis do trunk
       //    (globals-falai.conf). Sem ele, mudar de trunk não muda a saída.
+      //  - res_musiconhold: relê as classes de música de espera dos clientes.
       // ESPAÇADOS DE PROPÓSITO. O Asterisk trata um reload de cada vez: um
       // pedido que chegue com outro ainda em curso responde "Success" na mesma
       // e é DESCARTADO em silêncio. Enviados em rajada, os três anulavam-se e a
       // configuração nova não entrava no motor — medido a 28/07/2026, era a
       // razão de mexer no backoffice não chegar às chamadas.
       let ok = true;
-      const modules = ["res_pjsip", "res_pjsip_outbound_registration", "pbx_config"];
+      const modules = ["res_pjsip", "res_pjsip_outbound_registration", "pbx_config", "res_musiconhold"];
       for (const [i, mod] of modules.entries()) {
         if (i > 0) await new Promise((resolve) => setTimeout(resolve, RELOAD_GAP_MS));
         const res = await fetch(`${AMI_URL}/rawman?action=Reload&Module=${mod}`, {

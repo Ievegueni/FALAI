@@ -41,7 +41,7 @@ function safeDecrypt(v: string): string {
  * PbxSyncPayload (packages/providers).
  */
 export async function buildPbxSyncPayload(): Promise<PbxSyncPayload> {
-  const [trunks, extensions, outboundRoutes, inboundRoutes] = await Promise.all([
+  const [trunks, extensions, outboundRoutes, inboundRoutes, holdTenants] = await Promise.all([
     prisma.trunk.findMany({ include: { dids: true } }),
     prisma.extension.findMany({
       where: { isActive: true, tenant: { status: { not: "CLOSED" }, deletedAt: null } },
@@ -49,6 +49,7 @@ export async function buildPbxSyncPayload(): Promise<PbxSyncPayload> {
     }),
     prisma.outboundRoute.findMany({ include: { permissions: { include: { extension: { select: { number: true } } } } } }),
     prisma.inboundRoute.findMany(),
+    prisma.tenant.findMany({ where: { holdAudio: true, deletedAt: null }, select: { id: true } }),
   ]);
 
   return {
@@ -71,7 +72,7 @@ export async function buildPbxSyncPayload(): Promise<PbxSyncPayload> {
       dids: t.dids.map((d) => d.did),
     })),
     extensions: extensions.map((e) => {
-      const security = (e.security ?? {}) as { disallowIntl?: boolean };
+      const security = (e.security ?? {}) as { disallowIntl?: boolean; trustedIps?: unknown };
       const presence = (e.presence ?? {}) as { ringTimeoutS?: number };
       return {
         id: e.id,
@@ -83,6 +84,14 @@ export async function buildPbxSyncPayload(): Promise<PbxSyncPayload> {
         sipAuthSecret: safeDecrypt(e.sipAuthSecret),
         maxIpRegs: e.maxIpRegs,
         maxWebRegs: e.maxWebRegs,
+        maxCalls: e.maxCalls,
+        // Só IPv4 simples: um valor estranho no JSON não pode abrir a porta
+        // a uma rede inteira nem partir o pjsip.conf.
+        trustedIps: Array.isArray(security.trustedIps)
+          ? security.trustedIps.filter(
+              (ip): ip is string => typeof ip === "string" && /^(\d{1,3}\.){3}\d{1,3}$/.test(ip)
+            )
+          : [],
         disallowIntl: security.disallowIntl ?? true,
         ringTimeoutS: presence.ringTimeoutS ?? 30,
       };
@@ -103,6 +112,7 @@ export async function buildPbxSyncPayload(): Promise<PbxSyncPayload> {
       destType: r.destType,
       destValue: r.destValue,
     })),
+    holdMusicTenants: holdTenants.map((t) => t.id),
   };
 }
 
